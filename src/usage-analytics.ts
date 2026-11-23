@@ -423,6 +423,11 @@ export const trackCalcFail = (feature: UsageFeature, reason: string) => {
   if (feature === "custom") closeCalcConfig(reason === "user_stop" || reason === "interrupted" ? null : "fail");
 };
 
+/** 직접 계산을 오차 1% 이하에서 «결과 →»로 끝냈다(MB-636) — trackCalcDone과 함께 부른다 */
+export const trackEarlyResult = () => {
+  countUsage("early_result:custom");
+};
+
 /** 계산 준비가 멈춰 다시 띄웠다 — 사용자는 실패를 안 봤어도 몇 번이나 나는지 알아야 한다 */
 export const trackCalcStall = (feature: UsageFeature) => {
   send("calc_stall", { feature });
