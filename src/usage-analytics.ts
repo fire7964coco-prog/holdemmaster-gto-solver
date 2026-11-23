@@ -428,6 +428,11 @@ export const trackEarlyResult = () => {
   countUsage("early_result:custom");
 };
 
+/** 직접 계산 화면에서 «같은 상황이 미리 계산돼 있음» 안내를 눌러 플랍 조회로 갔다(MB-636 ④) */
+export const trackPrecomputedOpen = () => {
+  countUsage("precomputed_open:custom");
+};
+
 /** 계산 준비가 멈춰 다시 띄웠다 — 사용자는 실패를 안 봤어도 몇 번이나 나는지 알아야 한다 */
 export const trackCalcStall = (feature: UsageFeature) => {
   send("calc_stall", { feature });
