@@ -447,6 +447,11 @@ export const trackBoardAsk = (feature: "custom" | "hand_review") => {
   send("board_ask", { feature, locale: i18n.locale });
 };
 
+/** 복기 «🔗 이 판 공유»를 눌렀다(카드·보드·주소 id는 보내지 않는다) */
+export const trackHandShare = () => {
+  send("hand_share", { feature: "hand_review", locale: i18n.locale });
+};
+
 export const trackSave = (kind: "range" | "config") => {
   send("item_save", { kind, locale: i18n.locale });
 };

@@ -13,6 +13,7 @@ export const MAIN_SITE_CONFIG: MainSite = {
   shareApi: "https://www.holdemmaster.com/api/spot-share",
   shareOrigin: "https://www.holdemmaster.com",
   reviewsSummaryApi: "https://www.holdemmaster.com/api/solver-reviews/summary",
+  handShareApi: "https://www.holdemmaster.com/api/hand-share",
   // 본체 블로그의 해설 포스팅 URL (2026-08-08 발행분). 수정 시 재배포 필요.
   articleUrls: {
     "srp-dry-ace": "https://www.holdemmaster.com/blog/a-high-board-cbet",
