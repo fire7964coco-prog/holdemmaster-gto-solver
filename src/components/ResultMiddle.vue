@@ -197,7 +197,7 @@ import { computed, defineComponent, reactive, ref, toRefs, watch } from "vue";
 import { capitalize } from "../utils";
 import * as Types from "../result-types";
 import { i18n, ltrIso } from "../i18n";
-import { trackResultTab } from "../usage-analytics";
+import { trackResultTab, trackResultView } from "../usage-analytics";
 
 // display-only label maps (internal mode values remain in English)
 const M = {
@@ -807,6 +807,7 @@ export default defineComponent({
       options.strategy = strategy as Types.DisplayOptions["strategy"];
       options.contentBasics = content as Types.DisplayOptions["contentBasics"];
       localStorage.setItem("display-options", JSON.stringify({ ...options, v: 2 }));
+      trackResultView({ ...options }); // 이용 기록(우리 DB · 2초 묶음) — 고정 이름만
       context.emit("update:display-options", options);
     };
 

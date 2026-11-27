@@ -297,6 +297,8 @@ import { computed, defineComponent, onUnmounted, ref, watch } from "vue";
 import { i18n, ruPlural, ltrIso, pctText , localizeNumber} from "../i18n";
 import { cardText } from "../utils";
 import { noteToolUsed } from "../pwa";
+import { trackEquityEdit, trackEquityRun } from "../usage-analytics";
+import type { EquityField } from "../usage-analytics";
 import {
   ALL_HANDS_RANGE,
   comboOfCards,
@@ -1602,6 +1604,12 @@ export default defineComponent({
       errorCode.value = "";
     });
 
+    // 이용 기록(우리 DB): 어느 칸을 바꿨는지만 센다 — 화면 동작은 위 watch 그대로
+    const EDIT_FIELDS: EquityField[] = ["hand", "villain", "board", "range", "mode"];
+    watch([hero, villainHand, board, rangeText, villainMode], (now, before) => {
+      trackEquityEdit(EDIT_FIELDS.filter((_, i) => now[i] !== before[i]));
+    });
+
     /* ── 계산 ─────────────────────────────────────────────── */
 
     const stop = () => {
@@ -1623,6 +1631,24 @@ export default defineComponent({
       progress.value = 0;
       running.value = true;
 
+      // 이용 기록(우리 DB): 넣은 값을 지금 잡아 두고 끝날 때 결과와 함께 1줄
+      const startedAt = performance.now();
+      const input = {
+        hero: [...hero.value],
+        villain: villainMode.value === "hand"
+          ? { cards: [...villainHand.value] }
+          : {
+            range: {
+              text: rangeText.value,
+              combos: parsed.value?.weighted ?? 0,
+              preset: rangeText.value.trim() === ALL_HANDS_RANGE.trim() ? "all_hands" : null,
+            },
+          },
+        board: [...board.value],
+      };
+      const logRun = (outcome: { result?: EquityResult; fail?: string }) =>
+        trackEquityRun({ ...input, ms: performance.now() - startedAt, ...outcome });
+
       worker?.terminate();
       worker = new Worker(new URL("../equity-worker.ts", import.meta.url), {
         type: "module",
@@ -1637,16 +1663,19 @@ export default defineComponent({
           progress.value = 1;
           worker?.terminate();
           worker = null;
+          logRun({ result: message.result });
         } else {
           errorCode.value = message.code;
           running.value = false;
           worker?.terminate();
           worker = null;
+          logRun({ fail: message.code });
         }
       };
       worker.onerror = () => {
         errorCode.value = "unknown";
         running.value = false;
+        logRun({ fail: "unknown" });
       };
       worker.postMessage({
         hero: [...hero.value],

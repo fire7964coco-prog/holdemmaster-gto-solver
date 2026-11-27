@@ -367,7 +367,7 @@ import { detect } from "detect-browser";
 import { uxHintLabels } from "../ux-hint-labels";
 import { estimateSolveMs, isMobileDevice, roundedMinutes } from "../solve-time-estimate";
 import { FEATURE_TRAINER, flopStudyLabels, openStudyApp } from "@features"; // R2_REVIEW_ONLY
-import { matchPrecomputedSpot, precomputedStudySearch } from "../precomputed-spot"; // R2_REVIEW_ONLY
+import { knownRangeName, matchPrecomputedSpot, precomputedStudySearch } from "../precomputed-spot"; // R2_REVIEW_ONLY
 import { trackPrecomputedOpen } from "../usage-analytics"; // R2_REVIEW_ONLY
 
 import { Tippy } from "vue-tippy";
@@ -1922,10 +1922,22 @@ export default defineComponent({
     let comparisonTargets: NodeLock[] | null = null;
     // 이용 계측: 시작한 계산이 아직 끝 이벤트로 닫히지 않았는가 — 계산 하나에 끝 이벤트는 1개
     let calcOpen = false;
+    // 자세한 기록용 끝 숫자(반복 수 · 오차 % · 걸린 ms) — 읽기만 한다
+    const calcEndDetail = () => {
+      const pct = (exploitability.value * 100) / savedConfig.startingPot;
+      return {
+        iter: currentIteration.value >= 0 ? currentIteration.value : undefined,
+        expl_pct: Number.isFinite(pct) ? pct : undefined,
+        ms: Math.max(0, elapsedTimeMs.value) + (startTime ? performance.now() - startTime : 0),
+      };
+    };
     const closeCalcFailed = (reason: string) => {
-      if (calcOpen) trackCalcFail("custom", reason);
+      if (calcOpen) trackCalcFail("custom", reason, calcEndDetail());
       calcOpen = false;
     };
+    // 레인지가 알려진 레인지(자리로 채우기·교육 예제)와 같으면 그 이름 — 이용 기록에만 쓴다
+    let rangeName = (_text: string): string | null => null;
+    rangeName = knownRangeName; // R2_REVIEW_ONLY
     // 계산 도중 잠금 초기화(레인지 교체·재빌드·복구)로 버려진 경우
     watch(() => lockStore.epoch, () => closeCalcFailed("interrupted"), { flush: "sync" });
 
@@ -2232,7 +2244,66 @@ export default defineComponent({
         singleThread: isSingleThread.value,
         betSizes: countBetSizes(savedConfig),
       }));
-      trackCalcStart("custom");
+      // 자세한 기록(우리 DB만) — 실제로 푸는 설정(savedConfig)을 읽기만 한다 · 계측을 싣지 않는 빌드는 read를 부르지 않는다
+      trackCalcStart("custom", () => {
+        const range = (player: 0 | 1) => {
+          const text = store.rangeText[player].trim();
+          const raw = savedConfig.rangeRaw[player];
+          let combos = 0;
+          for (let i = 0; i < raw.length; i++) combos += raw[i];
+          return { text, combos, preset: rangeName(store.rangeText[player]) };
+        };
+        const oop = range(0);
+        const ip = range(1);
+        const bothNamed = oop.preset && ip.preset ? oop.preset.split(":")[0] : null;
+        const estimate = isTreeBuilt.value && treeStatusState.value.type === "built"
+          ? estimateSolveMs({
+            uncompressedBytes: memoryUsage.value,
+            compressed: isCompressionEnabled.value,
+            threads: treeStatusState.value.threads,
+            targetPct: Number(targetExploitability.value),
+            maxIterations: Number(maxIterations.value),
+            mobile: mobileDevice,
+          })
+          : null;
+        return {
+          oop,
+          ip,
+          board: [...savedConfig.board],
+          detail: {
+            pot: savedConfig.startingPot,
+            stack: savedConfig.effectiveStack,
+            unit: store.displayUnitScale,
+            bets: {
+              oop_flop_bet: savedConfig.oopFlopBet, oop_flop_raise: savedConfig.oopFlopRaise,
+              oop_turn_bet: savedConfig.oopTurnBet, oop_turn_raise: savedConfig.oopTurnRaise,
+              oop_turn_donk: savedConfig.oopTurnDonk,
+              oop_river_bet: savedConfig.oopRiverBet, oop_river_raise: savedConfig.oopRiverRaise,
+              oop_river_donk: savedConfig.oopRiverDonk,
+              ip_flop_bet: savedConfig.ipFlopBet, ip_flop_raise: savedConfig.ipFlopRaise,
+              ip_turn_bet: savedConfig.ipTurnBet, ip_turn_raise: savedConfig.ipTurnRaise,
+              ip_river_bet: savedConfig.ipRiverBet, ip_river_raise: savedConfig.ipRiverRaise,
+            },
+            donk: savedConfig.donkOption,
+            allin: { add: savedConfig.addAllInThreshold, force: savedConfig.forceAllInThreshold, merge: savedConfig.mergingThreshold },
+            rake: { pct: savedConfig.rakePercent, cap: savedConfig.rakeCap },
+            lines: {
+              added: savedConfig.addedLines.split(",").filter(Boolean).length,
+              removed: savedConfig.removedLines.split(",").filter(Boolean).length,
+            },
+            target_pct: Number(targetExploitability.value),
+            max_iter: Number(maxIterations.value),
+            threads: numThreads.value,
+            single: isSingleThread.value,
+            compress: isCompressionEnabled.value,
+            mem_mb: Math.round(memoryUsageSelected.value / (1024 * 1024)),
+            est_ms: estimate === null ? undefined : Math.round(estimate),
+            locks: lockStore.locks.length + (withLocks ? lockStore.appliedLocks.length : 0),
+            with_locks: withLocks,
+            entry: store.sharedSpotLoaded ? "shared" : bothNamed === "preset" ? "preset" : bothNamed === "spot" ? "seat" : "direct",
+          },
+        };
+      });
       calcOpen = true;
       clearSolverRetry();
       const epoch = lockStore.epoch;
@@ -2396,14 +2467,14 @@ export default defineComponent({
         // 다만 오차 1% 이하에서 «결과 →»로 끝낸 것은 쓸 만한 결과를 받은 것이라 완료로 세고 따로 표시한다(MB-636)
         if (earlyResult.value) {
           if (calcOpen) {
-            trackCalcDone("custom", elapsedTimeMs.value);
+            trackCalcDone("custom", elapsedTimeMs.value, { ...calcEndDetail(), early: true });
             trackEarlyResult();
             calcOpen = false;
           }
           store.navView = "results";
         } else if (terminateFlag.value) closeCalcFailed("user_stop");
         else if (calcOpen) {
-          trackCalcDone("custom", elapsedTimeMs.value);
+          trackCalcDone("custom", elapsedTimeMs.value, calcEndDetail());
           calcOpen = false;
         }
       } catch (error) {

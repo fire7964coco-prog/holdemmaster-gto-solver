@@ -246,6 +246,7 @@ import { useStore } from "../store";
 import { i18n, ltrIso, arLabelIso, localizeNumber, pctText } from "../i18n";
 import { cardText, average, colorString, formatAmount } from "../utils";
 import { handler } from "../global-worker";
+import { trackResultNode } from "../usage-analytics";
 import {
   Results,
   ChanceReports,
@@ -1135,6 +1136,32 @@ export default defineComponent({
         }
         return spot.type;
       })].join(" → ");
+      // 이용 기록(우리 DB · 2초 묶음): 고른 노드의 액션 줄과 깔린 카드 — 읽기만 한다
+      trackResultNode(() => {
+        const root = spots.value[0] as SpotRoot;
+        const ACTION: Record<string, string> = { Fold: "f", Check: "x", Call: "c", AllIn: "a", Bet: "b", Raise: "r" };
+        const dealt: number[] = [];
+        let line = "";
+        for (const spot of pathSpots) {
+          if (spot.type === "player") {
+            const action = spot.actions[spot.selectedIndex];
+            const code = ACTION[action?.name ?? ""] ?? "u";
+            const amount = (code === "b" || code === "r") && /^\d{1,9}$/.test(action?.amount ?? "") ? action!.amount : "";
+            line += (line && !line.endsWith("|") ? "." : "") + code + amount;
+          } else if (spot.type === "chance") {
+            if (spot.selectedIndex >= 0) dealt.push(spot.selectedIndex);
+            line += "|";
+          }
+        }
+        const lastChance = [...pathSpots].reverse().find((spot) => spot.type === "chance");
+        return {
+          line,
+          street: lastChance ? lastChance.player : root.player,
+          depth: pathSpots.length,
+          board: [...root.board],
+          dealt,
+        };
+      });
       context.emit(
         "trigger-update",
         selectedSpot.value,

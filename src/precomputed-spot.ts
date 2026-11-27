@@ -12,6 +12,7 @@
 import { RangeManager } from "../pkg/range/range";
 import { SRP_SPOTS, SPOT_BET_SIZES, SrpSpot } from "./preflop-spots";
 import { buildFlopStudyLink } from "./flop-study-model";
+import { PRESETS } from "./presets";
 
 export const FLOP_STUDY_SRP_IDS: readonly string[] = [
   "srp-btn-bb", "srp-sb-bb", "srp-co-bb", "srp-hj-bb", "srp-utg-bb",
@@ -92,3 +93,31 @@ export const matchPrecomputedSpot = (config: PrecomputedConfig, rangeText: reado
 
 export const precomputedStudySearch = (spot: SrpSpot, board: readonly number[]) =>
   buildFlopStudyLink({ spot: spot.id, flop: board.slice(0, 3) });
+
+/*
+ * 이용 기록용 — 레인지 글자가 «자리로 채우기»(spot:<상황>.oop|ip) 또는 교육 예제(preset:<id>.oop|ip)의 레인지와
+ * RangeManager 정규화 글자까지 같으면 그 이름, 아니면 null. 처음 부를 때 한 번만 정규화해 둔다.
+ */
+let knownNames: Map<string, string> | null = null;
+export const knownRangeName = (rangeText: string): string | null => {
+  if (!rangeText) return null;
+  if (!knownNames) {
+    knownNames = new Map();
+    const manager = RangeManager.new();
+    const add = (name: string, text: string) => {
+      if (manager.from_string(text)) return;
+      const key = manager.to_string();
+      if (key && !knownNames!.has(key)) knownNames!.set(key, name.toLowerCase());
+    };
+    for (const spot of SRP_SPOTS) {
+      add(`spot:${spot.id}.oop`, spot.oopRange);
+      add(`spot:${spot.id}.ip`, spot.ipRange);
+    }
+    for (const preset of PRESETS) {
+      add(`preset:${preset.id}.oop`, preset.oopRange);
+      add(`preset:${preset.id}.ip`, preset.ipRange);
+    }
+    manager.free?.();
+  }
+  return knownNames.get(rangeText) ?? null;
+};

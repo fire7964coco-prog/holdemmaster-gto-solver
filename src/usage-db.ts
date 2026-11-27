@@ -30,7 +30,8 @@ const MAX_KEYS = 80; // 서버가 한 번에 받는 열쇠 수 — 넘는 것은
 type Pending = { visits: number; counts: Record<string, number> };
 
 let enabledCache: boolean | null = null;
-const enabled = () => {
+/** 운영 주소에서만 · 자동화 브라우저 제외 — usage-log.ts(자세한 기록)도 같은 조건을 쓴다 */
+export const enabled = () => {
   if (enabledCache !== null) return enabledCache;
   try {
     const forced = sessionStorage.getItem(FORCE_KEY) === "1";
@@ -53,7 +54,7 @@ const newId = () => {
 };
 
 /** 저장소를 못 쓰면 null — 그 탭은 기록하지 않는다(날마다 새 기기로 잡히는 것보다 낫다) */
-const deviceId = () => {
+export const deviceId = () => {
   try {
     const stored = localStorage.getItem(DEVICE_KEY);
     if (stored && UUID_FORMAT.test(stored)) return stored;
@@ -111,6 +112,18 @@ const isStandalone = () =>
 let cachedToken: { token: string; at: number } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
+/** 회원 토큰(없으면 null = 비회원 키) · quick = 탭이 가려지는 중이라 새로 받지 않고 30분 안의 것만 쓴다 */
+export const usageUserToken = async (quick: boolean) => {
+  if (!quick && (hasStoredSession() || isClientLoaded())) {
+    const token = await getAccessToken().catch(() => null);
+    cachedToken = token ? { token, at: Date.now() } : null;
+  }
+  return cachedToken && Date.now() - cachedToken.at < TOKEN_FRESH_MS ? cachedToken.token : null;
+};
+export const forgetUsageToken = () => {
+  cachedToken = null;
+};
+
 /** quick = 탭이 가려지는 중 — 토큰을 새로 받느라 기다리지 않는다(연결된 기기는 회원 없이 보내도 서버가 묶는다) */
 const flush = async (quick: boolean) => {
   try {
@@ -129,11 +142,7 @@ const flush = async (quick: boolean) => {
     if (isEmpty(rest)) localStorage.removeItem(PENDING_KEY);
     else writePending(rest);
 
-    if (!quick && (hasStoredSession() || isClientLoaded())) {
-      const token = await getAccessToken().catch(() => null);
-      cachedToken = token ? { token, at: Date.now() } : null;
-    }
-    const userToken = cachedToken && Date.now() - cachedToken.at < TOKEN_FRESH_MS ? cachedToken.token : null;
+    const userToken = await usageUserToken(quick);
 
     const restore = () => merge(snapshot);
     fetch(`${__SUPABASE_URL__}/rest/v1/rpc/solver_usage_ping`, {
@@ -157,7 +166,7 @@ const flush = async (quick: boolean) => {
     })
       .then((response) => {
         if (response.ok) return;
-        if (response.status === 401) cachedToken = null; // 다음에는 새 토큰이나 비회원 키로
+        if (response.status === 401) forgetUsageToken(); // 다음에는 새 토큰이나 비회원 키로
         if (response.status === 401 || response.status === 429 || response.status >= 500) restore();
       })
       .catch(restore);
@@ -241,7 +250,7 @@ const MAIN_SITE_HOST = /(^|\.)holdemmaster\.com$/;
 const FROM_TAGS = ["yt", "kakao", "telegram", "discord", "x", "reddit", "blog", "solver_landing", "tool"];
 /** 유튜브 채널별 꼬리표 yt_<언어>(본체 MB-603) — 열쇠 식에 하이픈이 없어 yt_zh-hant는 yt_zh_hant로 센다 */
 const YT_CHANNEL_TAG = /^yt_[a-z]{2}(-[a-z]{1,8})?$/;
-const fromTag = (() => {
+export const fromTag = (() => {
   try {
     const raw = new URLSearchParams(location.search).get("from");
     if (raw === null) return null;

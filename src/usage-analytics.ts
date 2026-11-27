@@ -2,13 +2,16 @@
  * 이용 계측 (본체 MB-477 · 2026-10-31) — solver.holdemmaster.com 빌드 전용.
  * 다른 빌드는 webpack이 이 모듈을 src/usage-analytics-off.ts(빈 함수)로 바꿔 문다(build/variants.js).
  *
- * 🔴 금지선: 카드·보드·레인지·핸드·스택·액션, 사용자 ID·이메일·닉네임·공유 ID·자유 입력 글자를 보내지 않는다.
+ * 🔴 Vercel(외부 서비스 · send·track)로는 카드·보드·레인지·핸드·스택·액션, 사용자 ID·이메일·닉네임·공유 ID·자유 입력 글자를 보내지 않는다.
  *    속성은 이벤트당 2개 · 값은 아래의 고정 값만. 슬라이더·반복 진행률·트레이너 문제별 기록처럼 잦은 동작은 보내지 않는다.
+ * 우리 DB 자세한 기록(usage-log.ts · RPC solver_usage_log)에만 카드·보드·레인지·계산 설정·결과를 적는다(logRow · logUsage).
+ *    이름·이메일·자유 입력 글자·오류 문장 원문·공유 id는 거기에도 넣지 않는다.
  * 호출은 메인 스레드에서만(워커 금지). 수집 실패가 앱을 막으면 안 되므로 모든 호출을 try로 감싼다.
  */
 import { inject, track } from "@vercel/analytics";
 import { i18n } from "./i18n";
 import { countUsage, setExitKey, setupUsageDb } from "./usage-db";
+import { boardKey, cardsCode, holdEvent, logEvent, LogKind, noteRange, pairCode, releaseHeld, setupUsageLog } from "./usage-log";
 
 export type UsageFeature =
   | "custom"
@@ -124,17 +127,107 @@ const DONE_KEY: Record<string, string> = {
 };
 const ERROR_CAP = 20; // 같은 오류가 되풀이돼도 탭당 이만큼만
 let errorCount = 0;
-const countAppError = () => {
-  if (errorCount++ < ERROR_CAP) countUsage(`app_error:${lastView}`);
+/** 오류 종류만(이름) — 문장 원문은 보내지 않는다 */
+const errorName = (value: unknown) => {
+  const name = value instanceof Error ? value.name : typeof value;
+  return /^[A-Za-z]{1,40}$/.test(name) ? name : "other";
+};
+const countAppError = (source: "error" | "rejection", value: unknown) => {
+  if (errorCount++ >= ERROR_CAP) return;
+  countUsage(`app_error:${lastView}`);
+  logRow("flow", "app_error", { view: lastView, source, type: errorName(value) });
+};
+
+/*
+ * ── 자세한 기록(우리 DB · usage-log.ts) ──
+ * 화면은 원래 값(카드 번호 등)을 넘기고 키·카드 글자는 여기서 만든다(계측을 싣지 않는 빌드는 이 파일이 빈 모듈로 바뀐다).
+ * data 안의 카드: 키가 CARD_KEYS(flop·board·turn_card·cards)면 카드 번호 배열 → «Ah7d2c» · hand_pair는 손패 짝 번호 → «AhKd».
+ * 🔴 이 키 이름에는 카드만 넣는다(다른 숫자를 넣으면 카드 글자로 바뀐다). 한 단계 안쪽 객체·객체 배열도 같은 규칙.
+ */
+const CARD_KEYS = new Set(["flop", "board", "turn_card", "cards"]);
+const isPlain = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+const withCards = (data: Record<string, unknown>, depth = 0): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (CARD_KEYS.has(key) && Array.isArray(value) && value.every((c) => Number.isInteger(c) && c >= 0 && c < 52))
+      out[key] = cardsCode(value as number[]);
+    else if (CARD_KEYS.has(key) && Number.isInteger(value) && (value as number) >= 0 && (value as number) < 52)
+      out[key] = cardsCode([value as number]);
+    else if (key === "hand_pair" && Number.isInteger(value)) out.hand = pairCode(value as number);
+    else if (depth < 2 && isPlain(value)) out[key] = withCards(value, depth + 1);
+    else if (depth < 2 && Array.isArray(value) && value.some(isPlain))
+      out[key] = value.map((v) => (isPlain(v) ? withCards(v, depth + 1) : v));
+    else out[key] = value;
+  }
+  return out;
+};
+/** 모든 자세한 줄에 지금 화면(screen)을 붙인다 */
+const logRow = (kind: LogKind, name: string, data: Record<string, unknown>, board?: string, spot?: string) => {
+  try {
+    logEvent(kind, name, { ...withCards(data), screen: lastView }, { board, spot });
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+const round = (value: unknown, digits = 2) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return undefined;
+  const f = 10 ** digits;
+  return Math.round(n * f) / f;
+};
+
+/** 레인지 한 칸 — preset = 알려진 레인지(프리셋·자리 채우기)와 글자까지 같을 때 그 이름 · 아니면 지문(원문은 p_ranges로 세션당 1번) */
+export type RangeSpec = { text: string; combos: number; preset?: string | null };
+const rangeField = (spec: RangeSpec) => {
+  const combos = round(spec.combos, 1);
+  if (spec.preset && /^[a-z0-9_.:-]{1,60}$/.test(spec.preset)) return { preset: spec.preset, combos };
+  const ref = noteRange(spec.text.trim());
+  return ref ? { combos, hash: ref.hash, ...(ref.stored ? {} : { long: true }) } : { combos };
+};
+
+/** 화면이 직접 남기는 자세한 줄(다음 회차 화면들이 쓴다) — 카드는 번호로 넘긴다 */
+export const logUsage = (
+  kind: LogKind,
+  name: string,
+  data: Record<string, unknown>,
+  keys: { flop?: number[] } = {}
+) => {
+  try {
+    logRow(kind, name, data, keys.flop ? boardKey(keys.flop) : undefined);
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+
+/** 앱 밖으로 나가는 링크를 누른 순간(주소 대신 호스트와 놓인 자리만) — /study/ 앱으로 가는 것도 여기서 센다 */
+const onOutboundClick = (event: MouseEvent) => {
+  try {
+    const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+    if (!link) return;
+    const url = new URL(link.href, location.href);
+    if (!/^https?:$/.test(url.protocol)) return;
+    const study = url.origin === location.origin && url.pathname.startsWith("/study");
+    if (url.origin === location.origin && !study) return;
+    const placement = url.searchParams.get("utm_content");
+    logRow("flow", "outbound", {
+      host: study ? "study" : /^[a-z0-9.-]{1,80}$/.test(url.hostname) ? url.hostname : "other",
+      placement: placement && /^[a-z-]{1,40}$/.test(placement) ? placement : undefined,
+    });
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
 };
 
 export const setupAnalytics = () => {
   setupUsageDb();
+  setupUsageLog();
   setExitKey(() => `exit:${lastView}`);
   try {
     // 스크립트 오류만 센다(메시지는 안 보낸다) — 이미지·스크립트 로딩 실패는 error 객체가 없어 빠진다
-    window.addEventListener("error", (event) => event.error && countAppError());
-    window.addEventListener("unhandledrejection", countAppError);
+    window.addEventListener("error", (event) => event.error && countAppError("error", event.error));
+    window.addEventListener("unhandledrejection", (event) => countAppError("rejection", event.reason));
+    document.addEventListener("click", onOutboundClick, true);
   } catch {
     // 수집 실패는 앱과 무관하다
   }
@@ -198,8 +291,20 @@ const alreadyOpened = (feature: string) => {
   return false;
 };
 
-/** 기능 화면에 처음 들어갈 때(세션당 기능별 1회) */
+/** 기능 화면에 처음 들어갈 때(세션당 기능별 1회) · 자세한 기록에는 화면을 옮길 때마다 view 한 줄 */
+let viewSince = 0;
 export const trackFeatureOpen = (view: string) => {
+  try {
+    const from = lastView;
+    const to = viewKey(view);
+    if (from === "equity" && to !== "equity") releaseHeld("equity_edit"); // 에퀴티 화면을 떠날 때 값 바꾼 횟수 1줄
+    const now = performance.now();
+    lastView = to;
+    logRow("flow", "view", { to, from, stay_ms: Math.round(now - viewSince) });
+    viewSince = now;
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
   lastView = viewKey(view);
   if (underSessionCap("entry")) countUsage(`entry:${lastView}`); // 탭 세션의 첫 화면
   if (view === "guide") trackHelpOpen("guide");
@@ -234,6 +339,7 @@ export const trackLoginStart = (provider: string) => {
       // 저장소를 못 쓰면 돌아와서 unknown으로 센다
     }
     countUsage(`login_start:${method}`);
+    logRow("flow", "login_start", { method, view: lastView });
     // 로그인을 누른 그 순간의 화면(본체 MB-592 ①) — 탭 세션 1회
     if (underSessionCap("login_from")) countUsage(`login_from:${lastView}`);
   } catch {
@@ -251,6 +357,7 @@ export const trackLogin = () => {
     // 저장소를 못 쓰면 unknown
   }
   countUsage(`login:${method}`);
+  logRow("flow", "login", { method });
 };
 
 /**
@@ -276,13 +383,17 @@ export const trackInputError = (field: string) => {
 /** 도움말(사용법 화면 · 물음표 풀이)을 연 순간 — 탭 세션에 주제별 1회(마우스만 올려도 열려서) */
 export const trackHelpOpen = (topic: string) => {
   const key = `help_open:${codeKey(topic)}`;
-  if (underSessionCap(key)) countUsage(key);
+  if (!underSessionCap(key)) return;
+  countUsage(key);
+  logRow("flow", "help_open", { topic: codeKey(topic) });
 };
 
 /** 앱이 첫 화면을 그린 순간(페이지 시작부터 · 탭 세션 1회) */
 export const trackAppLoad = () => {
   try {
-    if (underSessionCap("load_app")) countUsage(`load_app:${loadBucket(performance.now())}`);
+    const ms = Math.round(performance.now());
+    logRow("flow", "app_load", { ms, view: lastView });
+    if (underSessionCap("load_app")) countUsage(`load_app:${loadBucket(ms)}`);
   } catch {
     // 수집 실패는 앱과 무관하다
   }
@@ -290,6 +401,7 @@ export const trackAppLoad = () => {
 /** 계산 엔진(워커+wasm)이 준비되기까지 — 탭 세션 1회 */
 export const trackEngineLoad = (ms: number) => {
   try {
+    if (Number.isFinite(ms)) logRow("flow", "engine_load", { ms: Math.round(ms) });
     if (Number.isFinite(ms) && underSessionCap("load_engine")) countUsage(`load_engine:${loadBucket(ms)}`);
   } catch {
     // 수집 실패는 앱과 무관하다
@@ -300,6 +412,40 @@ export const trackEngineLoad = (ms: number) => {
 export const trackResultTab = (tab: string) => {
   try {
     countUsage(`result_tab:${codeKey(tab)}`);
+    logRow("flow", "result_tab", { tab: codeKey(tab) });
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+
+/**
+ * 결과 화면에서 노드를 고른 순간(액션·턴/리버 카드) — 2초 안의 것은 한 줄(clicks = 고른 횟수 · 마지막 노드).
+ * line = 고른 액션 줄(x 체크 · c 콜 · f 폴드 · a 올인 · b/r + 엔진 칩 금액 · «|» = 카드가 깔림) · turn_card = 깔린 턴·리버 카드(번호).
+ */
+export type ResultNodeRead = { line: string; street: string; depth: number; board: number[]; dealt: number[] };
+export const trackResultNode = (read: () => ResultNodeRead) => {
+  try {
+    const r = read();
+    const data = {
+      line: /^[a-z0-9.|]{0,300}$/.test(r.line) ? r.line : "other",
+      street: /^[a-z]{1,8}$/.test(r.street) ? r.street : "other",
+      depth: r.depth,
+      turn_card: r.dealt.length ? r.dealt : undefined,
+      screen: lastView,
+    };
+    holdEvent("result_node", "flow", "result_node", () => withCards(data), { board: boardKey(r.board) });
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 결과 화면의 표시 방식(전략·EV·에퀴티 · 막대 높이 · 무늬 …)을 바꾼 순간 — 값은 코드의 고정 이름만 · 2초 묶음 */
+export const trackResultView = (options: Record<string, unknown>) => {
+  try {
+    const data: Record<string, unknown> = { screen: lastView };
+    for (const [key, value] of Object.entries(options)) {
+      if (/^[a-zA-Z]{1,30}$/.test(key) && typeof value === "string" && /^[a-z0-9_-]{1,30}$/i.test(value)) data[key] = value;
+    }
+    holdEvent("result_view", "flow", "result_view", () => data);
   } catch {
     // 수집 실패는 앱과 무관하다
   }
@@ -315,6 +461,7 @@ export const trackSharedOpen = (feature: "custom" | "trainer") => {
       // 저장소를 못 쓰면 shared_calc는 못 센다
     }
     countUsage(`shared_open:${feature}`);
+    logRow("flow", "shared_open", { feature });
   } catch {
     // 수집 실패는 앱과 무관하다
   }
@@ -328,12 +475,14 @@ export const trackInstall = (stage: "prompt" | "accept") => {
     installAccepted = true;
   }
   countUsage(`install_${stage}`);
+  logRow("flow", "install", { stage });
 };
 
 /** 사용자가 앱 안에서 언어를 바꾼 순간(도착 언어 · 하이픈은 밑줄) */
 export const trackLocaleSwitch = (locale: string) => {
   try {
     countUsage(`locale_switch:${codeKey(locale)}`);
+    logRow("flow", "locale_switch", { to: codeKey(locale), from: codeKey(i18n.locale) });
   } catch {
     // 수집 실패는 앱과 무관하다
   }
@@ -397,9 +546,24 @@ export const trackLookup = (kind: "flop_study" | "turn_pack") => {
   countUsage(`lookup:${kind}`);
 };
 
-export const trackCalcStart = (feature: UsageFeature) => {
+/**
+ * 계산 시작 — read는 자세한 기록이 켜진 빌드에서만 부른다(계측을 싣지 않는 빌드는 부르지 않는다).
+ * detail = 숫자·고정 이름·벳 크기 글자만(카드는 board 키에 번호로).
+ */
+export type CalcStartRead = () => { oop: RangeSpec; ip: RangeSpec; board: number[]; detail: Record<string, unknown> };
+export const trackCalcStart = (feature: UsageFeature, read?: CalcStartRead) => {
   send("calc_start", { feature, locale: i18n.locale });
   countSharedCalc(feature);
+  try {
+    if (!read) {
+      logRow("calc", "calc_start", { feature });
+      return;
+    }
+    const r = read();
+    logRow("calc", "calc_start", { feature, oop: rangeField(r.oop), ip: rangeField(r.ip), board: r.board, ...r.detail }, boardKey(r.board));
+  } catch {
+    // 수집 실패는 앱과 무관하다(계산은 그대로)
+  }
 };
 
 const secondsBucket = (ms: number) => {
@@ -410,17 +574,38 @@ const secondsBucket = (ms: number) => {
   return "300+";
 };
 
-export const trackCalcDone = (feature: UsageFeature, elapsedMs: number) => {
+/** 계산 끝의 숫자(자세한 기록에만) — iter 반복 수 · expl_pct 끝 오차(팟 대비 %) · early «결과 →»로 일찍 끝냄 */
+export type CalcEndDetail = { iter?: number; expl_pct?: number; early?: boolean; ms?: number };
+const calcEndData = (detail?: CalcEndDetail) => {
+  if (!detail) return {};
+  return {
+    iter: Number.isInteger(detail.iter) ? detail.iter : undefined,
+    expl_pct: round(detail.expl_pct, 4),
+    early: detail.early === true ? true : undefined,
+  };
+};
+
+export const trackCalcDone = (feature: UsageFeature, elapsedMs: number, detail?: CalcEndDetail) => {
   send("calc_done", { feature, seconds_bucket: secondsBucket(elapsedMs) });
   countUsage(`${DONE_KEY[secondsBucket(elapsedMs)]}:${feature}`);
   if (feature === "custom") closeCalcConfig("done");
+  logRow("calc", "calc_done", { feature, ms: Math.round(elapsedMs), ...calcEndData(detail) });
 };
 
 /** reason = 짧은 고정 코드 — 형식에 안 맞는 값은 내용을 보내지 않고 other로 */
-export const trackCalcFail = (feature: UsageFeature, reason: string) => {
-  send("calc_fail", { feature, reason: REASON_VALUE.test(reason) ? reason : "other" });
+export const trackCalcFail = (feature: UsageFeature, reason: string, detail?: CalcEndDetail) => {
+  const code = REASON_VALUE.test(reason) ? reason : "other";
+  send("calc_fail", { feature, reason: code });
   countUsage(`${failKey(reason)}:${feature}`);
   if (feature === "custom") closeCalcConfig(reason === "user_stop" || reason === "interrupted" ? null : "fail");
+  // 자세한 기록: 멈춤 버튼·버려진 계산은 calc_stop, 나머지는 calc_fail(사유 = 고정 코드만)
+  const stop = reason === "user_stop" || reason === "interrupted";
+  logRow("calc", stop ? "calc_stop" : "calc_fail", {
+    feature,
+    reason: code,
+    ms: detail?.ms !== undefined && Number.isFinite(detail.ms) && detail.ms >= 0 ? Math.round(detail.ms) : undefined,
+    ...calcEndData(detail),
+  });
 };
 
 /** 직접 계산을 오차 1% 이하에서 «결과 →»로 끝냈다(MB-636) — trackCalcDone과 함께 부른다 */
@@ -436,6 +621,78 @@ export const trackPrecomputedOpen = () => {
 /** 계산 준비가 멈춰 다시 띄웠다 — 사용자는 실패를 안 봤어도 몇 번이나 나는지 알아야 한다 */
 export const trackCalcStall = (feature: UsageFeature) => {
   send("calc_stall", { feature });
+  logRow("calc", "calc_stall", { feature });
+};
+
+/*
+ * 에퀴티 계산기 — 지금 화면은 2인(내 핸드 vs 상대 핸드 또는 레인지) 고정이다.
+ * seats[0] = 나(cards) · seats[1] = 상대(cards 또는 range) · 자리별 win·tie(%) · n = 이 탭 세션 몇 번째 계산 ·
+ * changed = 직전 계산 뒤 바꾼 칸(hand·villain·range·board·mode).
+ */
+const EQUITY_FIELDS = ["hand", "villain", "range", "board", "mode"] as const;
+export type EquityField = (typeof EQUITY_FIELDS)[number];
+let equityRuns = 0;
+let equityChanged = new Set<EquityField>();
+export type EquityRunDetail = {
+  hero: number[];
+  villain: { cards: number[] } | { range: RangeSpec };
+  board: number[];
+  ms: number;
+  result?: { win: number; tie: number; lose: number; equity: number; method: string; villainCombos: number; evaluations: number };
+  fail?: string;
+};
+export const trackEquityRun = (detail: EquityRunDetail) => {
+  try {
+    equityRuns += 1;
+    const changed = EQUITY_FIELDS.filter((f) => equityChanged.has(f));
+    equityChanged = new Set();
+    const res = detail.result;
+    const villain = "cards" in detail.villain ? { cards: detail.villain.cards } : { range: rangeField(detail.villain.range) };
+    logRow(
+      "calc",
+      "equity_run",
+      {
+        players: 2,
+        seats: [
+          { cards: detail.hero, win: round(res?.win), tie: round(res?.tie) },
+          { ...villain, win: round(res?.lose), tie: round(res?.tie) },
+        ],
+        board: detail.board,
+        equity: round(res?.equity),
+        method: res && /^[a-z]{1,10}$/.test(res.method) ? res.method : undefined,
+        villain_combos: res?.villainCombos,
+        evaluations: res?.evaluations,
+        fail: detail.fail === undefined ? undefined : /^[a-z-]{1,30}$/.test(detail.fail) ? detail.fail : "other",
+        ms: Math.round(detail.ms),
+        n: equityRuns,
+        changed,
+      },
+      boardKey(detail.board)
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 에퀴티 화면에서 값을 바꾼 순간 — 화면을 떠나거나 탭이 가려질 때 1줄(칸별 횟수) */
+export const trackEquityEdit = (fields: EquityField[]) => {
+  try {
+    if (!fields.length) return;
+    for (const f of fields) equityChanged.add(f);
+    holdEvent(
+      "equity_edit",
+      "flow",
+      "equity_edit",
+      (prev) => {
+        const counts: Record<string, unknown> = { ...(prev ?? { screen: lastView }) };
+        for (const f of fields) counts[f] = (Number(counts[f]) || 0) + 1;
+        return counts;
+      },
+      {},
+      null
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
 };
 
 export const trackShare = (feature: UsageFeature) => {
