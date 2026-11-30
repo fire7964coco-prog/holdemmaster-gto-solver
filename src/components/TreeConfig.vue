@@ -2571,12 +2571,10 @@ export default defineComponent({
       }
       if (
         ![0, 3, 4, 5].includes(config.expectedBoardLength) ||
+        // 보드 장수만 있고 라인 0개 = 트리 편집을 열기만 한 상태(«편집 없음») — 손상으로 보지 않는다(본체 MB-682)
         (config.expectedBoardLength === 0 &&
           (addedLinesArray.value.length > 0 ||
-            removedLinesArray.value.length > 0)) ||
-        (config.expectedBoardLength > 0 &&
-          addedLinesArray.value.length === 0 &&
-          removedLinesArray.value.length === 0)
+            removedLinesArray.value.length > 0))
       ) {
         errors.push(
           pick(

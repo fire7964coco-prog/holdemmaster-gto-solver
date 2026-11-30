@@ -1764,8 +1764,10 @@ const checkConfig = (
     );
   }
 
+  // 트리 편집을 열기만 하고 저장 안 한 상태(보드 장수만 있고 라인 0개)는 «편집 없음»이다 — 막지 않는다(본체 MB-682)
   if (
     config.expectedBoardLength > 0 &&
+    (config.addedLines !== "" || config.removedLines !== "") &&
     config.board.length !== config.expectedBoardLength
   ) {
     return pick(
@@ -1808,10 +1810,7 @@ const checkConfig = (
   if (
     ![0, 3, 4, 5].includes(config.expectedBoardLength) ||
     (config.expectedBoardLength === 0 &&
-      (addedLinesArray.length > 0 || removedLinesArray.length > 0)) ||
-    (config.expectedBoardLength > 0 &&
-      addedLinesArray.length === 0 &&
-      removedLinesArray.length === 0)
+      (addedLinesArray.length > 0 || removedLinesArray.length > 0))
   ) {
     return pick(
       "설정이 잘못되었습니다 (손상된 설정을 불러왔나요?)",
@@ -1851,7 +1850,8 @@ const configErrorField = (config: ReturnType<typeof useConfigStore>) => {
   ];
   if (bets.some((bet) => !bet.valid)) return "bet_size";
   if (config.addAllInThreshold < 0 || config.forceAllInThreshold < 0 || config.mergingThreshold < 0) return "threshold";
-  if (config.expectedBoardLength > 0 && config.board.length !== config.expectedBoardLength) return "board";
+  if (config.expectedBoardLength > 0 && (config.addedLines !== "" || config.removedLines !== "") &&
+    config.board.length !== config.expectedBoardLength) return "board";
   // 여기까지 온 것은 checkConfig의 마지막 두 갈래뿐이다 — 잘못된 라인 / 그 밖의 손상된 설정(본체 MB-592 ②)
   const lines = `${config.addedLines},${config.removedLines}`.split(",").filter(Boolean).map(readableLineString);
   return lines.includes(ROOT_LINE_STRING) || lines.includes(INVALID_LINE_STRING) ? "tree_lines" : "config_broken";

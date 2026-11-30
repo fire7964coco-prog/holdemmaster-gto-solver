@@ -53,6 +53,7 @@
     v-if="
       config.board.length >= 3 &&
       config.expectedBoardLength > 0 &&
+      (config.addedLines !== '' || config.removedLines !== '') &&
       config.board.length !== config.expectedBoardLength
     "
     class="mt-5 text-orange-400 font-semibold"
