@@ -507,6 +507,9 @@ export default defineComponent({
       } else if (view) {
         const params = new URLSearchParams(location.search);
         const handoff = params.get("handoff") ?? params.get("turn");
+        // ?view=presets&preset=<id> = 그 프리셋의 결과 미리보기를 바로 연다(본체 MB-683 · 글의 «직접 풀어 보기» · 없는 id는 PresetsPage가 무시)
+        const preset = params.get("preset");
+        if (view === "presets" && preset && /^[a-z0-9-]{1,40}$/.test(preset)) store.pendingPresetPreview = preset;
         store.sideView = view;
         // 넘겨받는 길은 다 받은 뒤에 주소를 지운다(study-handoff.ts)
         if (handoff) void receiveStudyHandoff(handoff);

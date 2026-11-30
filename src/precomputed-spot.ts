@@ -14,6 +14,9 @@ import { SRP_SPOTS, SPOT_BET_SIZES, SrpSpot } from "./preflop-spots";
 import { buildFlopStudyLink } from "./flop-study-model";
 import { PRESETS } from "./presets";
 
+/** «비슷한 판» 안내(matchNearPrecomputedSpot) 출시 스위치 — 20언어 문구 검수장 판정 뒤 켠다 */
+export const PRECOMPUTED_NEAR_LAUNCHED = false;
+
 export const FLOP_STUDY_SRP_IDS: readonly string[] = [
   "srp-btn-bb", "srp-sb-bb", "srp-co-bb", "srp-hj-bb", "srp-utg-bb",
   "srp-co-btn", "srp-hj-btn", "srp-utg-btn", "srp-hj-co",
@@ -66,14 +69,9 @@ const normalizedRanges = () => {
   return normalized;
 };
 
-/** 같은 문제면 그 SRP 상황, 아니면 null */
-export const matchPrecomputedSpot = (config: PrecomputedConfig, rangeText: readonly [string, string] | string[]): SrpSpot | null => {
+/** 레인지·팟·스택이 그 SRP 상황과 같고 보드가 플랍 3장이면 그 상황 — 벳 크기·레이크·올인 기준·동크·편집 줄은 안 본다 */
+const sameSpot = (config: PrecomputedConfig, rangeText: readonly [string, string] | string[]): SrpSpot | null => {
   if (config.board.length !== 3 || new Set(config.board).size !== 3) return null;
-  if (config.rakePercent !== 0 || config.rakeCap !== 0 || config.donkOption) return null;
-  if (config.oopTurnDonk.trim() !== "" || config.oopRiverDonk.trim() !== "") return null;
-  if (config.addedLines !== "" || config.removedLines !== "") return null;
-  if (config.addAllInThreshold !== 150 || config.forceAllInThreshold !== 20 || config.mergingThreshold !== 10) return null;
-  if (!BET_FIELDS.every((field) => sameSizes(config[field], betDefault(field)))) return null;
   if (!rangeText[0] || !rangeText[1]) return null;
   const ranges = normalizedRanges();
   for (const spot of SRP_SPOTS) {
@@ -90,6 +88,23 @@ export const matchPrecomputedSpot = (config: PrecomputedConfig, rangeText: reado
   }
   return null;
 };
+
+/** 같은 문제면 그 SRP 상황, 아니면 null */
+export const matchPrecomputedSpot = (config: PrecomputedConfig, rangeText: readonly [string, string] | string[]): SrpSpot | null => {
+  if (config.rakePercent !== 0 || config.rakeCap !== 0 || config.donkOption) return null;
+  if (config.oopTurnDonk.trim() !== "" || config.oopRiverDonk.trim() !== "") return null;
+  if (config.addedLines !== "" || config.removedLines !== "") return null;
+  if (config.addAllInThreshold !== 150 || config.forceAllInThreshold !== 20 || config.mergingThreshold !== 10) return null;
+  if (!BET_FIELDS.every((field) => sameSizes(config[field], betDefault(field)))) return null;
+  return sameSpot(config, rangeText);
+};
+
+/*
+ * 같은 자리·같은 플랍이지만 설정 일부(벳 크기·레이크·올인 기준·동크·편집 줄)가 다를 때 그 상황 (2026-11-30)
+ * — 숫자는 다를 수 있다는 안내와 함께 플랍 조회를 권한다. 정확히 같으면 matchPrecomputedSpot이 먼저다.
+ */
+export const matchNearPrecomputedSpot = (config: PrecomputedConfig, rangeText: readonly [string, string] | string[]): SrpSpot | null =>
+  matchPrecomputedSpot(config, rangeText) ? null : sameSpot(config, rangeText);
 
 export const precomputedStudySearch = (spot: SrpSpot, board: readonly number[]) =>
   buildFlopStudyLink({ spot: spot.id, flop: board.slice(0, 3) });

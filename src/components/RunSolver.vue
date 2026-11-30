@@ -16,11 +16,11 @@
   <!-- MB-636 ④: 이 문제가 플랍 조회에 이미 풀려 있으면(조건 = precomputed-spot.ts) 기다리기 전에 알린다.
        버튼 글자 = 플랍 조회 메뉴 이름 + «→» · 계산이 끝난 뒤에는 숨긴다 -->
   <div
-    v-if="precomputedSpot && !store.isSolverFinished"
+    v-if="(precomputedSpot || nearPrecomputedSpot) && !store.isSolverFinished"
     class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3 px-3 py-2 text-sm text-ink-secondary bg-surface-2 border border-brand/50 rounded-lg"
     data-testid="precomputed-note"
   >
-    <span>{{ H.precomputed }}</span>
+    <span>{{ precomputedSpot ? H.precomputed : H.precomputedNear }}</span>
     <button class="button-base button-blue button-primary" data-testid="precomputed-open" @click="openPrecomputed">
       {{ flopStudyTitle }} →
     </button>
@@ -367,8 +367,8 @@ import { detect } from "detect-browser";
 import { uxHintLabels } from "../ux-hint-labels";
 import { estimateSolveMs, isMobileDevice, roundedMinutes } from "../solve-time-estimate";
 import { FEATURE_TRAINER, flopStudyLabels, openStudyApp } from "@features"; // R2_REVIEW_ONLY
-import { knownRangeName, matchPrecomputedSpot, precomputedStudySearch } from "../precomputed-spot"; // R2_REVIEW_ONLY
-import { trackPrecomputedOpen } from "../usage-analytics"; // R2_REVIEW_ONLY
+import { knownRangeName, matchNearPrecomputedSpot, matchPrecomputedSpot, precomputedStudySearch, PRECOMPUTED_NEAR_LAUNCHED } from "../precomputed-spot"; // R2_REVIEW_ONLY
+import { trackPrecomputedOpen, trackPrecomputedShown } from "../usage-analytics"; // R2_REVIEW_ONLY
 
 import { Tippy } from "vue-tippy";
 import { QuestionMarkCircleIcon } from "@heroicons/vue/20/solid";
@@ -2643,11 +2643,15 @@ export default defineComponent({
     // ── MB-636 ④ 같은 문제가 플랍 조회에 있으면 안내 (조건 = precomputed-spot.ts) ── // R2_REVIEW_ONLY
     // 노드 락을 건 계산은 미리 계산한 답과 다른 문제다 — 안내하지 않는다(11-25 오류 검수) // R2_REVIEW_ONLY
     const precomputedSpot = computed(() => (FEATURE_TRAINER && !lockStore.locks.length && !lockStore.appliedLocks.length ? matchPrecomputedSpot(config, store.rangeText) : null)); // R2_REVIEW_ONLY
+    // 같은 자리·같은 플랍인데 설정 일부만 다르면 «숫자는 다를 수 있다»와 함께 권한다(2026-11-30 · 출시 스위치) // R2_REVIEW_ONLY
+    const nearPrecomputedSpot = computed(() => (FEATURE_TRAINER && PRECOMPUTED_NEAR_LAUNCHED && !lockStore.locks.length && !lockStore.appliedLocks.length ? matchNearPrecomputedSpot(config, store.rangeText) : null)); // R2_REVIEW_ONLY
+    const precomputedKind = computed(() => (store.isSolverFinished ? null : precomputedSpot.value ? "exact" : nearPrecomputedSpot.value ? "near" : null)); // R2_REVIEW_ONLY
+    watch(precomputedKind, (kind) => { if (kind) trackPrecomputedShown(kind); }, { immediate: true }); // R2_REVIEW_ONLY
     const flopStudyTitle = computed(() => (FEATURE_TRAINER ? flopStudyLabels(i18n.locale).navTitle : "")); // R2_REVIEW_ONLY
     const openPrecomputed = () => { // R2_REVIEW_ONLY
-      const spot = precomputedSpot.value; // R2_REVIEW_ONLY
+      const spot = precomputedSpot.value ?? nearPrecomputedSpot.value; // R2_REVIEW_ONLY
       if (!spot) return; // R2_REVIEW_ONLY
-      trackPrecomputedOpen(); // R2_REVIEW_ONLY
+      trackPrecomputedOpen(precomputedSpot.value ? "custom" : "near"); // R2_REVIEW_ONLY
       openStudyApp(precomputedStudySearch(spot, config.board)); // R2_REVIEW_ONLY
     }; // R2_REVIEW_ONLY
     return {
@@ -2692,6 +2696,7 @@ export default defineComponent({
       H,
       estimateText,
       precomputedSpot, // R2_REVIEW_ONLY
+      nearPrecomputedSpot, // R2_REVIEW_ONLY
       flopStudyTitle, // R2_REVIEW_ONLY
       openPrecomputed, // R2_REVIEW_ONLY
       buildTree,

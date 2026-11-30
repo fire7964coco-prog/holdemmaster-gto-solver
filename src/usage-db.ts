@@ -263,8 +263,9 @@ export const fromTag = (() => {
 })();
 const entryFromKey = () => {
   const params = new URLSearchParams(location.search);
-  if (params.has("spot") || params.get("daily") === "1") return "entry_from:shared";
+  // 꼬리표가 먼저(본체 MB-683 — 글의 «직접 풀어 보기»는 플랍 조회 ?spot=에 from=blog를 붙인다)
   if (fromTag) return `entry_from:${fromTag}`;
+  if (params.has("spot") || params.get("daily") === "1") return "entry_from:shared";
   if (!refHost) return "entry_from:direct";
   if (!MAIN_SITE_HOST.test(refHost)) return "entry_from:external";
   const segments = new URL(document.referrer).pathname.split("/").filter(Boolean);

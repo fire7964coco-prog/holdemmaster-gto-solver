@@ -614,8 +614,18 @@ export const trackEarlyResult = () => {
 };
 
 /** 직접 계산 화면에서 «같은 상황이 미리 계산돼 있음» 안내를 눌러 플랍 조회로 갔다(MB-636 ④) */
-export const trackPrecomputedOpen = () => {
-  countUsage("precomputed_open:custom");
+/** 미리 계산한 판 안내에서 «플랍 조회 →»를 눌렀다 — custom = 같은 문제 · near = 설정 일부만 다른 비슷한 판 */
+export const trackPrecomputedOpen = (kind: "custom" | "near" = "custom") => {
+  countUsage(`precomputed_open:${kind}`);
+  logRow("flow", "precomputed_open", { kind });
+};
+
+/** 그 안내가 화면에 떴다(탭 세션에 종류별 1회) — 뜬 수 대비 누른 수를 보려고 */
+export const trackPrecomputedShown = (kind: "exact" | "near") => {
+  const key = `precomputed_shown:${kind}`;
+  if (!underSessionCap(key)) return;
+  countUsage(key);
+  logRow("flow", "precomputed_shown", { kind });
 };
 
 /** 계산 준비가 멈춰 다시 띄웠다 — 사용자는 실패를 안 봤어도 몇 번이나 나는지 알아야 한다 */
