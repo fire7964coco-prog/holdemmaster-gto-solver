@@ -162,10 +162,10 @@ const withCards = (data: Record<string, unknown>, depth = 0): Record<string, unk
   }
   return out;
 };
-/** 모든 자세한 줄에 지금 화면(screen)을 붙인다 */
-const logRow = (kind: LogKind, name: string, data: Record<string, unknown>, board?: string, spot?: string) => {
+/** 모든 자세한 줄에 지금 화면(screen)을 붙인다 — screen을 주면 그 값(오늘의 문제 = daily) */
+const logRow = (kind: LogKind, name: string, data: Record<string, unknown>, board?: string, spot?: string, screen?: string) => {
   try {
-    logEvent(kind, name, { ...withCards(data), screen: lastView }, { board, spot });
+    logEvent(kind, name, { ...withCards(data), screen: screen ?? lastView }, { board, spot });
   } catch {
     // 수집 실패는 앱과 무관하다
   }
@@ -221,6 +221,12 @@ const onOutboundClick = (event: MouseEvent) => {
 
 export const setupAnalytics = () => {
   setupUsageDb();
+  try {
+    // 탭을 닫을 때 열려 있던 프리셋 미리보기의 preset_leave — usage-log의 «떠날 때 보내기»보다 먼저 줄을 넣으려고 앞에서 단다
+    window.addEventListener("pagehide", () => trackPresetLeave("close"));
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
   setupUsageLog();
   setExitKey(() => `exit:${lastView}`);
   try {
@@ -694,7 +700,11 @@ export const trackEquityEdit = (fields: EquityField[]) => {
       "equity_edit",
       (prev) => {
         const counts: Record<string, unknown> = { ...(prev ?? { screen: lastView }) };
-        for (const f of fields) counts[f] = (Number(counts[f]) || 0) + 1;
+        // board는 카드 키라 횟수는 board_edits에(11-30까지의 줄은 board = 횟수)
+        for (const f of fields) {
+          const key = f === "board" ? "board_edits" : f;
+          counts[key] = (Number(counts[key]) || 0) + 1;
+        }
         return counts;
       },
       {},
@@ -709,16 +719,278 @@ export const trackShare = (feature: UsageFeature) => {
   send("result_share", { feature, locale: i18n.locale });
 };
 
-/** 「게시판에 묻기」를 눌렀다 */
-export const trackBoardAsk = (feature: "custom" | "hand_review") => {
+/** 「게시판에 묻기」를 눌렀다 — 자세한 줄에는 공유 주소를 만들었는지(spot)만(주소·id는 넣지 않는다) */
+export const trackBoardAsk = (feature: "custom" | "hand_review", detail?: { spot: boolean }) => {
   send("board_ask", { feature, locale: i18n.locale });
+  logRow(feature === "hand_review" ? "review" : "calc", "board_ask", {
+    feature,
+    spot: detail ? detail.spot === true : undefined,
+  });
 };
 
 /** 복기 «🔗 이 판 공유»를 눌렀다(카드·보드·주소 id는 보내지 않는다) */
 export const trackHandShare = () => {
   send("hand_share", { feature: "hand_review", locale: i18n.locale });
+  logRow("review", "hand_share", { feature: "hand_review" });
 };
 
 export const trackSave = (kind: "range" | "config") => {
   send("item_save", { kind, locale: i18n.locale });
+};
+
+/*
+ * ── 2회차(회신_MB-661 §3 ③④⑥) — 프리셋 미리보기 · 프리플랍 차트 · 기본 트레이너·오늘의 문제 ──
+ * 값은 코드의 고정 이름(프리셋 id·자리·상황·카테고리) · 숫자 · 카드 번호(카드 키에만)뿐이다.
+ */
+const CODE = /^[A-Za-z0-9_.:-]{1,80}$/;
+const fixed = (value: unknown) => (typeof value === "string" && CODE.test(value) ? value : "other");
+const msSince = (since: number) => Math.max(0, Math.round(performance.now() - since));
+
+/* ③ 프리셋 미리보기(«결과 바로 보기») — 열 때 한 줄 · 닫을 때 한 줄(머문 ms · 바꿔 본 플레이어 수 · 어디로 갔나) */
+type PresetVisit = { id: string; board: number[]; from: string; since: number; switches: number };
+let presetVisit: PresetVisit | null = null;
+/** from = list(목록에서 누름) · jump(트레이너 «이 스팟 결과 전체 보기» 또는 글 링크 ?preset= — 트레이너 쪽은 바로 앞 explain_open full_spot 줄로 가린다) */
+export const trackPresetOpen = (id: string, board: number[], from: "list" | "jump") => {
+  try {
+    if (presetVisit) trackPresetLeave("other");
+    presetVisit = { id: fixed(id), board: board.slice(0, 5), from, since: performance.now(), switches: 0 };
+    logRow("flow", "preset_open", { preset: presetVisit.id, board: presetVisit.board, from }, boardKey(presetVisit.board));
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 미리보기에서 OOP↔IP를 바꿨다(이 화면에는 노드 이동이 없다 — 누른 것은 이것뿐) */
+export const trackPresetPlayer = () => {
+  if (presetVisit) presetVisit.switches += 1;
+};
+/** to = back(← 목록) · custom(직접 계산하기) · other(다른 화면으로) · close(탭을 닫음) */
+export const trackPresetLeave = (to: "back" | "custom" | "other" | "close") => {
+  try {
+    const visit = presetVisit;
+    presetVisit = null;
+    if (!visit) return;
+    logRow(
+      "flow",
+      "preset_leave",
+      {
+        preset: visit.id,
+        board: visit.board,
+        from: visit.from,
+        stay_ms: msSince(visit.since),
+        player_switches: visit.switches,
+        to,
+        to_custom: to === "custom",
+      },
+      boardKey(visit.board)
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+
+/* ⑥ 프리플랍 차트 — 고른 상황(mode = rfi·defend·vs3bet·vs4bet)·탭(자리 UTG… 또는 조합 bb-vs-btn…)이 바뀔 때마다 한 줄 */
+let chartShown: { mode: string; tab: string; since: number } | null = null;
+let chartViews = 0;
+/** first = 차트 화면에 막 들어옴(앞 선택이 없다) */
+export const trackChartView = (mode: string, tab: string, first = false) => {
+  try {
+    if (first) {
+      chartShown = null;
+      chartViews = 0;
+    }
+    const prev = chartShown;
+    const now = performance.now();
+    chartViews += 1;
+    chartShown = { mode: fixed(mode), tab: fixed(tab), since: now };
+    logRow("flow", "chart_view", {
+      mode: chartShown.mode,
+      tab: chartShown.tab,
+      stack_bb: 100, // 지금 차트는 100bb 하나뿐
+      n: chartViews,
+      from_mode: prev?.mode,
+      from_tab: prev?.tab,
+      prev_stay_ms: prev ? Math.round(now - prev.since) : undefined,
+    });
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 차트의 버튼(레인지 복사 · 솔버로 보내기) — action = 코드의 버튼 키(copy·sendOop·copy3bet …) · 2초 안에 여러 번이면 한 줄 */
+export const trackChartAction = (action: string) => {
+  try {
+    const shown = chartShown;
+    const data = { mode: shown?.mode, tab: shown?.tab, action: fixed(action), screen: lastView };
+    holdEvent(`chart_action:${data.action}:${data.tab}`, "flow", "chart_action", () => data);
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+
+/* ④ 기본 트레이너·오늘의 문제 — 새 앱 FlopTrainerPage의 answer 줄과 같은 꼴(screen = trainer | daily) */
+export type TrainerAnswerRead = () => {
+  daily: boolean;
+  q: string;
+  scenario: string;
+  category: string;
+  board: number[];
+  handPair: number;
+  player: string;
+  path: number[];
+  pot?: number;
+  stack?: number;
+  unit: number;
+  actions: { name: string; amount: string; f: number; ev: number }[];
+  pick: number;
+  best: number;
+  lossBb: number;
+  grade: string;
+  rng: { mode: string; roll: number; rolled: number; verdict: string } | null;
+  freq: { mine: number[]; verdict: string; match: number; distance: number } | null;
+  ms: number;
+  retry: boolean;
+  review: boolean;
+  filter: string;
+};
+export const logTrainerAnswer = (read: TrainerAnswerRead) => {
+  try {
+    const r = read();
+    const flop = r.board.slice(0, 3);
+    logRow(
+      "trainer",
+      "answer",
+      {
+        q: fixed(r.q),
+        scenario: fixed(r.scenario),
+        category: fixed(r.category),
+        flop,
+        turn_card: r.board.length > 3 ? r.board.slice(3) : undefined,
+        hand_pair: r.handPair,
+        player: fixed(r.player),
+        path: r.path.filter((x) => Number.isInteger(x)).join(".").slice(0, 200),
+        pot: round(r.pot, 3),
+        stack: round(r.stack, 3),
+        unit: round(r.unit, 3),
+        actions: r.actions.slice(0, 12).map((a) => ({
+          name: fixed(a.name),
+          amount: fixed(a.amount),
+          f: round(a.f, 4),
+          ev: round(a.ev, 3),
+        })),
+        pick: r.pick,
+        best: r.best,
+        loss_bb: round(r.lossBb, 3),
+        grade: fixed(r.grade),
+        rng: r.rng
+          ? { mode: fixed(r.rng.mode), roll: round(r.rng.roll, 0), rolled: r.rng.rolled, verdict: fixed(r.rng.verdict) }
+          : null,
+        freq: r.freq
+          ? {
+              mine: r.freq.mine.slice(0, 12).map((v) => round(v, 1)),
+              verdict: fixed(r.freq.verdict),
+              match: round(r.freq.match, 1),
+              distance: round(r.freq.distance, 1),
+            }
+          : null,
+        ms: Math.max(0, Math.round(r.ms)),
+        retry: r.retry === true,
+        review_mode: r.review === true,
+        filter: fixed(r.filter),
+      },
+      boardKey(flop),
+      undefined,
+      r.daily ? "daily" : undefined
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 문제 하나에 딸린 짧은 줄(retry · explain_open)의 공통 칸 */
+export type TrainerRef = { daily: boolean; q?: string; category?: string; board?: number[] };
+const trainerRow = (name: string, ref: TrainerRef, extra: Record<string, unknown> = {}) => {
+  try {
+    const flop = ref.board?.slice(0, 3);
+    logRow(
+      "trainer",
+      name,
+      { q: ref.q === undefined ? undefined : fixed(ref.q), category: ref.category === undefined ? undefined : fixed(ref.category), flop, ...extra },
+      flop ? boardKey(flop) : undefined,
+      undefined,
+      ref.daily ? "daily" : undefined
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** «같은 핸드 다시» */
+export const trackTrainerRetry = (ref: TrainerRef) => trainerRow("retry", ref);
+/** 채점 뒤 풀이를 더 본 순간 — what = details(모바일 «자세히 ↓») · full_spot(«이 스팟 결과 전체 보기») */
+export const trackTrainerExplain = (ref: TrainerRef, what: "details" | "full_spot") => trainerRow("explain_open", ref, { what });
+/** Leak Finder 칸(«이 카테고리 연습») — category = 누른 칸의 카테고리 */
+export const trackTrainerLeak = (category: string, daily: boolean) =>
+  trainerRow("leak_open", { daily }, { cell: fixed(category) });
+/** 문제 고르기 설정을 바꿨다 — changed = 바꾼 칸 · 나머지는 바꾼 뒤의 상태 */
+export const trackTrainerFilter = (state: {
+  changed: "category" | "review" | "daily" | "rng" | "freq";
+  category: string;
+  review: boolean;
+  daily: boolean;
+  rng: string;
+  freq: boolean;
+}) => {
+  try {
+    logRow(
+      "trainer",
+      "filter",
+      {
+        changed: state.changed,
+        category: fixed(state.category),
+        review: state.review === true,
+        daily: state.daily === true,
+        rng: fixed(state.rng),
+        freq: state.freq === true,
+      },
+      undefined,
+      undefined,
+      state.daily ? "daily" : undefined
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 오늘의 문제를 처음 끝냈다(그날 첫 기록) — date = 문제 날짜(KST YYYY-MM-DD) */
+export const trackDailyDone = (detail: { date: string; q: string; lossBb: number; grade: string; streak: number; signedIn: boolean }) => {
+  try {
+    logRow(
+      "flow",
+      "daily_done",
+      {
+        date: /^\d{4}-\d{2}-\d{2}$/.test(detail.date) ? detail.date : "other",
+        q: fixed(detail.q),
+        loss_bb: round(detail.lossBb, 3),
+        grade: fixed(detail.grade),
+        streak: Number.isInteger(detail.streak) ? detail.streak : undefined,
+        signed_in: detail.signedIn === true,
+      },
+      undefined,
+      undefined,
+      "daily"
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 오늘의 순위표를 펼쳤다 */
+export const trackDailyBoard = (date: string, signedIn: boolean) => {
+  try {
+    logRow(
+      "flow",
+      "daily_board",
+      { date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "other", signed_in: signedIn === true },
+      undefined,
+      undefined,
+      "daily"
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
 };

@@ -2,7 +2,7 @@
   <PresetPreview
     v-if="previewPreset"
     :preset="previewPreset"
-    @close="previewPreset = null"
+    @close="closePreview"
     @load="loadFromPreview"
   />
 
@@ -90,7 +90,7 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, ref, watch } from "vue";
+import { computed, defineComponent, onUnmounted, ref, watch } from "vue";
 import { useStore, useConfigStore } from "../store";
 import { cardText, parseCardString } from "../utils";
 import {
@@ -107,6 +107,7 @@ import { trackOutbound } from "../outbound";
 import { notePresetOpened } from "../pwa";
 import { i18n } from "../i18n";
 import { uxHintLabels } from "../ux-hint-labels";
+import { trackPresetLeave, trackPresetOpen } from "../usage-analytics";
 
 import { InformationCircleIcon } from "@heroicons/vue/20/solid";
 import PresetPreview from "./PresetPreview.vue";
@@ -437,12 +438,27 @@ export default defineComponent({
 
     const previewPreset = ref<Preset | null>(null);
 
+    const boardNumbers = (board: string) =>
+      board
+        .split(" ")
+        .map(parseCardString)
+        .filter((c): c is number => c !== null);
     // 미리보기를 여는 유일한 통로. 열람 횟수는 PWA 설치 배너 조건으로도 쓰인다
     // (2개 이상 본 사람에게만 «홈 화면에 추가»를 권한다)
-    const openPreview = (preset: Preset) => {
+    // from = list(목록에서 누름) · jump(트레이너 «이 스팟 결과 전체 보기» 또는 글 링크 ?preset=)
+    const openPreview = (preset: Preset, from: "list" | "jump" = "list") => {
       previewPreset.value = preset;
       notePresetOpened();
+      trackPresetOpen(preset.id, boardNumbers(preset.board), from);
     };
+    const closePreview = () => {
+      trackPresetLeave("back");
+      previewPreset.value = null;
+    };
+    // 미리보기를 연 채 다른 화면으로 옮겼다
+    onUnmounted(() => {
+      if (previewPreset.value) trackPresetLeave("other");
+    });
 
     // 트레이너에서 "이 스팟 결과 전체 보기"로 넘어온 경우 해당 미리보기를 바로 연다
     watch(
@@ -450,7 +466,7 @@ export default defineComponent({
       () => {
         if (store.sideView !== "presets" || !store.pendingPresetPreview) return;
         const target = PRESETS.find((p) => p.id === store.pendingPresetPreview);
-        if (target) openPreview(target);
+        if (target) openPreview(target, "jump");
         store.pendingPresetPreview = "";
       },
       { immediate: true }
@@ -468,12 +484,7 @@ export default defineComponent({
       }));
     });
 
-    const boardCards = (board: string) =>
-      board
-        .split(" ")
-        .map(parseCardString)
-        .filter((c): c is number => c !== null)
-        .map(cardText);
+    const boardCards = (board: string) => boardNumbers(board).map(cardText);
 
     const load = (p: Preset) => {
       // 보드
@@ -516,6 +527,7 @@ export default defineComponent({
 
     // 미리보기 화면의 [직접 계산하기] — 프리셋을 로드하고 실행 화면으로
     const loadFromPreview = () => {
+      trackPresetLeave("custom");
       if (previewPreset.value) load(previewPreset.value);
       previewPreset.value = null;
     };
@@ -539,6 +551,7 @@ export default defineComponent({
       load,
       previewPreset,
       openPreview,
+      closePreview,
       loadFromPreview,
       articleUrl,
       L,

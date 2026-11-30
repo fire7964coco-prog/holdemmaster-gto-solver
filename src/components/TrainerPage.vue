@@ -155,7 +155,7 @@
         </div>
         <div v-if="weakness.weakest" class="mt-1.5 text-xs text-neutral-400">
           {{ L.weakestBefore }}<b class="text-orange-300">{{ weakness.weakest.label }}</b>{{ L.weakestAfter }}
-          <button class="link-like" @click="changeCategory(weakness.weakest.category)">
+          <button class="link-like" @click="openLeak(weakness.weakest.category)">
             {{ L.practiceThis }}
           </button>
         </div>
@@ -802,7 +802,19 @@ import {
   todayKey,
 } from "../daily";
 import { canShareCard, drawDailyCard, saveCard, shareCard } from "../share-card";
-import { trackShare, trackSharedOpen, trackSubFeatureOpen, trackTrainerAnswer } from "../usage-analytics";
+import {
+  logTrainerAnswer,
+  trackDailyBoard,
+  trackDailyDone,
+  trackShare,
+  trackSharedOpen,
+  trackSubFeatureOpen,
+  trackTrainerAnswer,
+  trackTrainerExplain,
+  trackTrainerFilter,
+  trackTrainerLeak,
+  trackTrainerRetry,
+} from "../usage-analytics";
 import { fetchLeaderboard, submitDailyResult, Leaderboard } from "../leaderboard";
 import {
   claimLocalData,
@@ -3179,6 +3191,7 @@ export default defineComponent({
       if (evaluation.value) return;
       frequencyMode.value = !frequencyMode.value;
       writeFrequencyMode(frequencyMode.value);
+      logFilter("freq");
     };
     const frequencyResult = ref<FrequencyResult | null>(null);
     const frequencyCuts = ref<number[]>([]);
@@ -3288,6 +3301,7 @@ export default defineComponent({
       // 빈도 입력일 때는 흐리게 두고 바꾸지 않는다 (RNG는 «고르기»에만 뜻이 있다)
       if (frequencyActive.value) return;
       rngMode.value = nextRngMode(rngMode.value);
+      logFilter("rng");
     };
     const rngActive = computed(
       () => rngMode.value !== "off" && !dailyMode.value && !!question.value && !frequencyActive.value
@@ -3357,11 +3371,76 @@ export default defineComponent({
       document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "smooth" });
     };
     const scrollToStats = () => scrollToId("trainer-stats");
-    const scrollToDetail = () => scrollToId("trainer-detail");
+    const scrollToDetail = () => {
+      trackTrainerExplain(trainerRef(), "details");
+      scrollToId("trainer-detail");
+    };
 
     // 오늘의 문제를 낸 날짜 — 자정을 넘겨 답하면 어제 문제의 답이 오늘 기록·순위로 들어갔다 (11-25 검수 A-06)
     let dailyQuestionDate = "";
+    // 이용 기록: 문제가 보인 때부터 답까지(ms) · «같은 핸드 다시»로 푼 답인가 (새 앱 FlopTrainerPage와 같은 뜻)
+    let askedAt = performance.now();
+    let retried = false;
+    const trainerRef = () => ({
+      daily: dailyMode.value,
+      q: question.value?.id,
+      category: question.value?.category,
+      board: question.value?.node.currentBoard,
+    });
+    const logFilter = (changed: "category" | "review" | "daily" | "rng" | "freq") =>
+      trackTrainerFilter({
+        changed,
+        category: category.value,
+        review: reviewMode.value,
+        daily: dailyMode.value,
+        rng: rngMode.value,
+        freq: frequencyMode.value,
+      });
+    const gradeOf = (lossBb: number) =>
+      lossBb <= limits.value.bestBb ? "best" : lossBb <= limits.value.goodBb ? "good" : "miss";
+    // 답 한 줄(trainer·answer) — 채점 결과를 받은 직후에 부른다
+    const logAnswer = (
+      q: TrainerQuestion,
+      result: TrainerEvaluation,
+      pick: number,
+      grade: string,
+      daily: boolean,
+      rng: { verdict: string; rolledAction: number } | null,
+      freq: FrequencyResult | null,
+      mine: number[] | null
+    ) =>
+      logTrainerAnswer(() => ({
+        daily,
+        q: q.id,
+        scenario: q.presetId,
+        category: q.category,
+        board: q.node.currentBoard,
+        handPair: q.handPair,
+        player: q.player,
+        path: q.node.path,
+        pot: q.node.selectedSpot.pot,
+        stack: q.node.selectedSpot.stack,
+        unit: q.node.unitScale,
+        actions: q.node.selectedSpot.actions.map((a, i) => ({
+          name: a.name,
+          amount: a.amount,
+          f: result.actions[i]?.frequency ?? 0,
+          ev: result.actions[i]?.evBb ?? 0,
+        })),
+        pick,
+        best: result.bestAction,
+        lossBb: result.evLossBb,
+        grade,
+        rng: rng ? { mode: rngMode.value, roll: rngRoll.value, rolled: rng.rolledAction, verdict: rng.verdict } : null,
+        freq: freq && mine ? { mine, verdict: freq.verdict, match: freq.match, distance: freq.distance } : null,
+        ms: performance.now() - askedAt,
+        retry: retried,
+        review: reviewMode.value,
+        filter: category.value,
+      }));
     const nextQuestion = () => {
+      askedAt = performance.now();
+      retried = false;
       evaluation.value = null;
       frequencyResult.value = null;
       // 같은 문제가 다시 뽑히면 watch(question)가 안 돈다 — 여기서도 처음 경계로
@@ -3383,6 +3462,9 @@ export default defineComponent({
     // 같은 핸드 다시 — 문제는 그대로, 채점·RNG 숫자만 새로
     const retrySame = () => {
       if (!question.value) return;
+      trackTrainerRetry(trainerRef());
+      askedAt = performance.now();
+      retried = true;
       evaluation.value = null;
       frequencyResult.value = null;
       resetFrequencyCuts();
@@ -3410,6 +3492,18 @@ export default defineComponent({
           : result.evLossBb <= limits.value.bestBb ? "best" : result.evLossBb <= limits.value.goodBb ? "good" : "miss",
         answeredDaily ? "daily" : question.value.category
       );
+      const answeredQuestion = question.value;
+      logAnswer(
+        answeredQuestion,
+        result,
+        actionIndex,
+        rng ? rng.verdict : gradeOf(result.evLossBb),
+        answeredDaily,
+        rng,
+        null,
+        null
+      );
+      const dailyWasDone = dailyState.done;
       await addTrainerAttempt({
         clientId: newClientId(),
         timestamp: Date.now(),
@@ -3424,6 +3518,16 @@ export default defineComponent({
       attempts.value = await getTrainerAttempts();
       if (answeredDaily) {
         await recordDaily(result.evLossBb, questionDate);
+        // 그날 첫 기록이 방금 남았다
+        if (!dailyWasDone && dailyState.done)
+          trackDailyDone({
+            date: questionDate,
+            q: answeredQuestion.id,
+            lossBb: dailyState.lossBb,
+            grade: gradeOf(dailyState.lossBb),
+            streak: dailyState.streak,
+            signedIn: !!account.value,
+          });
         // 로그인 상태면 오늘의 순위에도 올린다 (첫 기록만 유효 — 서버가 중복 무시)
         if (account.value) void submitToBoard();
       }
@@ -3452,6 +3556,16 @@ export default defineComponent({
       trackTrainerAnswer(
         result.verdict === "close" ? "best" : result.verdict === "mix" ? "good" : "miss",
         question.value.category
+      );
+      logAnswer(
+        question.value,
+        evaluation.value,
+        mainAction,
+        result.verdict === "close" ? "best" : result.verdict === "mix" ? "good" : "miss",
+        false,
+        null,
+        result,
+        mine
       );
       await addTrainerAttempt({
         clientId: newClientId(),
@@ -3510,6 +3624,7 @@ export default defineComponent({
     };
     const toggleBoard = () => {
       boardOpen.value = !boardOpen.value;
+      if (boardOpen.value) trackDailyBoard(todayKey(), !!account.value);
       if (boardOpen.value && !board.value) void loadBoard();
     };
 
@@ -3528,12 +3643,19 @@ export default defineComponent({
       reviewMode.value = false;
       dailyMode.value = false;
       nextQuestion();
+      logFilter("category");
+    };
+    // Leak Finder의 «이 카테고리 연습»
+    const openLeak = (value: TrainerCategory) => {
+      trackTrainerLeak(value, dailyMode.value);
+      changeCategory(value);
     };
     const toggleReview = () => {
       reviewMode.value = !reviewMode.value;
       dailyMode.value = false;
       reviewIndex = 0;
       nextQuestion();
+      logFilter("review");
     };
     const toggleDaily = () => {
       dailyMode.value = !dailyMode.value;
@@ -3541,6 +3663,7 @@ export default defineComponent({
       reviewMode.value = false;
       dailyCopied.value = false;
       nextQuestion();
+      logFilter("daily");
     };
     // 판정은 오늘 «기록된» 결과(dailyState.lossBb)로 — 같은 문제를 나중에 다시
     // 풀어 다른 결과가 나와도 공유 문구·성적 카드는 처음 기록을 따른다.
@@ -3763,6 +3886,7 @@ export default defineComponent({
     });
     const openSpot = () => {
       if (!question.value) return;
+      trackTrainerExplain(trainerRef(), "full_spot");
       store.pendingPresetPreview = question.value.presetId;
       store.sideView = "presets";
     };
@@ -3886,6 +4010,7 @@ export default defineComponent({
       goNext,
       scrollToStats,
       scrollToDetail,
+      openLeak,
       streak,
       bestStreak,
       weakness,

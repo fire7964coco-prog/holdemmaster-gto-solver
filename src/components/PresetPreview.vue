@@ -135,6 +135,7 @@ import { trackOutbound } from "../outbound";
 import { Results, Spot, DisplayOptions } from "../result-types";
 import { cardText, parseCardString } from "../utils";
 import { i18n, autoIso, arLabelIso, ltrIso } from "../i18n";
+import { trackPresetPlayer } from "../usage-analytics";
 
 import ResultBasics from "./ResultBasics.vue";
 import ResultTable from "./ResultTable.vue";
@@ -452,6 +453,10 @@ export default defineComponent({
 
     fetchData();
     watch(() => props.preset.id, fetchData);
+    // 사용자가 OOP↔IP를 바꾼 횟수(preset_leave에 실린다) — 새 프리셋을 불러올 때의 «oop로 되돌림»은 세지 않는다
+    watch(displayPlayer, (now, before) => {
+      if (data.value && now !== before) trackPresetPlayer();
+    });
 
     const boardTexts = computed(() =>
       props.preset.board

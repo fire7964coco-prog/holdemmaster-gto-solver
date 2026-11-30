@@ -173,7 +173,7 @@
             :key="a.key"
             :class="a.cls"
             :disabled="a.disabled"
-            @click="a.run()"
+            @click="runAction(a)"
           >
             {{ a.label }}
           </button>
@@ -204,10 +204,11 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, ref } from "vue";
+import { computed, defineComponent, ref, watch } from "vue";
 import { useStore } from "../store";
 import { i18n, pctText } from "../i18n";
 import { noteToolUsed } from "../pwa";
+import { trackChartAction, trackChartView } from "../usage-analytics";
 import {
   POSITIONS,
   Position,
@@ -2241,6 +2242,25 @@ export default defineComponent({
       () => modes.value.find((m) => m.key === mode.value) as ChartMode
     );
 
+    // 이용 기록: 고른 상황(mode)·탭(자리 또는 조합 id)이 바뀔 때마다 한 줄 · 버튼은 코드의 키로
+    const tabKey = computed(() =>
+      mode.value === "rfi"
+        ? selected.value
+        : mode.value === "defend"
+        ? selectedScenario.value
+        : mode.value === "vs3bet"
+        ? selectedVs3bet.value
+        : selectedVs4bet.value
+    );
+    trackChartView(mode.value, tabKey.value, true);
+    watch([mode, tabKey], ([m, t], [pm, pt]) => {
+      if (m !== pm || t !== pt) trackChartView(m, t);
+    });
+    const runAction = (a: ChartMode["actions"][number]) => {
+      trackChartAction(a.key);
+      a.run();
+    };
+
     // RangeEditor·RangeMiniViewer와 같은 격자 관례
     const cellAt = (row: number, col: number) => 13 * (row - 1) + col - 1;
     const cellFreq = (row: number, col: number) =>
@@ -2274,6 +2294,7 @@ export default defineComponent({
       modes,
       active,
       modeStyle,
+      runAction,
       cellFreq,
       cellRaise,
       cellCall,

@@ -93,5 +93,5 @@ export const openBoardAsk = async (
   } catch {
     window.open(url, "_blank", "noopener");
   }
-  trackBoardAsk(feature);
+  trackBoardAsk(feature, { spot: spot !== "" });
 };
