@@ -511,3 +511,6 @@ html:lang(uk) .review-badge {
     word-break: normal;
   }
 }
+
+/* S-196 통지 ②(11-30): ko 안내 문장이 낱말 중간(«기|다리지»)에서 끊기지 않게 — ko만(ja·zh는 띄어쓰기가 없어 keep-all 금지) */
+html:lang(ko) .precomputed-note-text { word-break: keep-all; }

@@ -20,7 +20,7 @@
     class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3 px-3 py-2 text-sm text-ink-secondary bg-surface-2 border border-brand/50 rounded-lg"
     data-testid="precomputed-note"
   >
-    <span>{{ precomputedSpot ? H.precomputed : H.precomputedNear }}</span>
+    <span class="precomputed-note-text">{{ precomputedSpot ? H.precomputed : H.precomputedNear }}</span>
     <button class="button-base button-blue button-primary" data-testid="precomputed-open" @click="openPrecomputed">
       {{ flopStudyTitle }} →
     </button>

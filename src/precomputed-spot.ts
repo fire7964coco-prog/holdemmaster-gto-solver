@@ -15,7 +15,7 @@ import { buildFlopStudyLink } from "./flop-study-model";
 import { PRESETS } from "./presets";
 
 /** «비슷한 판» 안내(matchNearPrecomputedSpot) 출시 스위치 — 20언어 문구 검수장 판정 뒤 켠다 */
-export const PRECOMPUTED_NEAR_LAUNCHED = false;
+export const PRECOMPUTED_NEAR_LAUNCHED = true;
 
 export const FLOP_STUDY_SRP_IDS: readonly string[] = [
   "srp-btn-bb", "srp-sb-bb", "srp-co-bb", "srp-hj-bb", "srp-utg-bb",
