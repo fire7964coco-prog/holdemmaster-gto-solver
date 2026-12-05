@@ -328,6 +328,7 @@ import { pwa, saveOffline, checkOfflineStatus } from "../pwa";
 // 빌드 분기 — 단독 빌드에서는 FEATURE_TRAINER=false (webpack alias, src/features/ 참조)
 import { FEATURE_TRAINER } from "@features";
 import { errorState, errorReportText, clearErrors } from "../errors";
+import { logErrorListAction } from "../usage-analytics";
 import { i18n, localizeNumber } from "../i18n";
 import { VARIANT_TEXT } from "../variant";
 
@@ -426,7 +427,7 @@ const M = {
       "같은 0.08bb라도 작은 팟에서는 큰 실수고 큰 팟에서는 사소한 차이입니다. 절대 bb로 재면 3벳팟이 실제보다 나쁘게 보여서 팟 대비로 바꿨습니다(2026-08-15). 경계에는 하한(0.02bb·0.05bb)이 있는데, 계산을 목표 오차 0.5%까지만 수렴시키므로 그보다 작은 차이는 계산 노이즈와 구분되지 않기 때문입니다.",
     reviewTerm: "복습",
     reviewBefore: "손실이 컸던 문제는 [복습] 버튼으로 다시 나옵니다. 기록은 기본적으로 ",
-    reviewBold: "이 기기 안에만",
+    reviewBold: "이 기기에",
     reviewAfter:
       " 저장됩니다. 홀덤마스터 계정으로 로그인하면 기록을 계정에 보관해 다른 기기에서도 이어서 풀 수 있습니다 — 로그인은 선택이며, 림프 팟(회원 전용)을 빼면 모든 기능을 로그인 없이 쓸 수 있습니다",
     filterTerm: "필터",
@@ -434,7 +435,7 @@ const M = {
 
     myspotTerm: "내 스팟",
     myspotDef: "직접 계산을 마친 결과 화면에서 「이 스팟으로 연습」을 누르면 그 스팟으로 문제를 만들어 트레이너 「내 스팟」 탭에서 바로 풀 수 있습니다. 채점은 교육 예제와 같은 기준입니다.",
-    myspotHint: "문제와 기록은 이 기기에만 남고(최근 20개 스팟 · 스팟마다 500번), 계정에는 올라가지 않아 다른 기기에서는 이어서 풀 수 없습니다. 같은 스팟을 다시 저장하면 이전 기록은 지워집니다. 전략을 고정한 채 계산한 결과로 만든 문제에는 «전략 일부 고정 가정» 표시가 붙습니다.",
+    myspotHint: "문제와 기록은 이 기기에 저장되고(최근 20개 스팟 · 스팟마다 500번), 계정에는 보관되지 않아 다른 기기에서는 이어서 풀 수 없습니다. 같은 스팟을 다시 저장하면 이전 기록은 지워집니다. 전략을 고정한 채 계산한 결과로 만든 문제에는 «전략 일부 고정 가정» 표시가 붙습니다.",
 
     installTitle: "홈 화면에 설치하고 오프라인에서 공부하기",
     install1:
@@ -500,9 +501,9 @@ const M = {
 
     errTitle: "고쳐야 할 문제를 발견하셨다면",
     err1: "화면이 깨지거나 계산이 멈추면 이 기기에 오류 내용이 자동으로 기록됩니다. ",
-    errBold: "기록은 기기 밖으로 나가지 않습니다",
+    errBold: "오류 내용은 자동으로 보내지 않습니다",
     err2:
-      " — 아래에서 복사해 커뮤니티에 올려주시면 그때 저희가 보게 됩니다. 오류 메시지와 함께 시각·화면 주소·브라우저·화면 크기 같은 진단 정보가 들어가니, 공유하기 전에 내용을 한 번 확인해 주세요.",
+      "(이용 기록에는 오류 문장 대신 오류 종류와 화면·버튼 사용이 남습니다) — 아래에서 복사해 커뮤니티에 올려주시면 그때 저희가 보게 됩니다. 오류 메시지와 함께 시각·화면 주소·브라우저·화면 크기 같은 진단 정보가 들어가니, 공유하기 전에 내용을 한 번 확인해 주세요.",
     errLoggedLabel: "기록된 오류",
     errCount: (n: number) => `${n}건`,
     errCopied: "복사됨",
@@ -610,7 +611,7 @@ const M = {
     reviewTerm: "Review",
     reviewBefore:
       "Hands where you lost the most EV come back via the [Review] button. By default, your history is stored ",
-    reviewBold: "on this device only",
+    reviewBold: "on this device",
     reviewAfter:
       ". Sign in with a HoldemMaster account to keep it on your account and continue on other devices — signing in is optional, and every feature except limped pots (members only) works without it",
     filterTerm: "Filters",
@@ -619,7 +620,7 @@ const M = {
 
     myspotTerm: "My spots",
     myspotDef: "After solving a spot yourself, choose “Practice this spot” on the results screen to create questions from it and start playing them immediately in the Trainer’s “My spots” tab. Grading uses the same criteria as the Study Spots.",
-    myspotHint: "Questions and history stay on this device only (20 most recent spots · 500 attempts per spot). They are not saved to your account, so you cannot continue on another device. Saving the same spot again clears its previous history. Questions made from results calculated with a locked strategy are marked “Assumes part of the strategy is fixed”.",
+    myspotHint: "Questions and history are stored on this device (20 most recent spots · 500 attempts per spot). They are not kept in your account, so you cannot continue on another device. Saving the same spot again clears its previous history. Questions made from results calculated with a locked strategy are marked “Assumes part of the strategy is fixed”.",
 
     installTitle: "Install to your home screen and study offline",
     install1:
@@ -690,9 +691,9 @@ const M = {
 
     errTitle: "Found something we should fix?",
     err1: "If the screen breaks or a solve freezes, the error details are logged automatically on this device. ",
-    errBold: "Logs never leave your device",
+    errBold: "Error details are never sent automatically",
     err2:
-      " — we only see them if you copy them below and post them in the community. They contain the error message plus diagnostic details such as the time, page address, browser and screen size. Check the contents before you share them.",
+      " (usage records keep the error type and screen and button use, not the error text) — we only see them if you copy them below and post them in the community. They contain the error message plus diagnostic details such as the time, page address, browser and screen size. Check the contents before you share them.",
     errLoggedLabel: "Logged errors",
     errCount: (n: number) => `${n}`,
     errCopied: "Copied",
@@ -799,7 +800,7 @@ const M = {
     reviewTerm: "復習",
     reviewBefore:
       "EVロスが大きかった問題は[復習]ボタンで再出題されます。記録はデフォルトで ",
-    reviewBold: "この端末の中だけに",
+    reviewBold: "この端末に",
     reviewAfter:
       " 保存されます。HoldemMasterアカウントでログインすると記録がアカウントに保管され、他の端末でも続きから解けます — ログインは任意で、リンプポット（会員専用）以外のすべての機能はログインなしで使えます",
     filterTerm: "フィルター",
@@ -808,7 +809,7 @@ const M = {
 
     myspotTerm: "自分のスポット",
     myspotDef: "自分で計算を終えた結果画面で「このスポットで練習」を押すと、そのスポットから問題を作り、トレーナーの「自分のスポット」タブですぐに解けます。採点基準は学習スポットと同じです。",
-    myspotHint: "問題と記録はこの端末だけに保存されます（最新20スポット・各500回分）。アカウントには保存されず、別の端末では続けられません。同じスポットを再保存すると以前の記録は消えます。戦略を固定して計算した結果から作った問題には「戦略の一部を固定した仮定」と表示されます。",
+    myspotHint: "問題と記録はこの端末に保存されます（最新20スポット・各500回分）。アカウントには保管されず、別の端末では続けられません。同じスポットを再保存すると以前の記録は消えます。戦略を固定して計算した結果から作った問題には「戦略の一部を固定した仮定」と表示されます。",
 
     installTitle: "ホーム画面にインストールしてオフラインで学習",
     install1:
@@ -879,9 +880,9 @@ const M = {
 
     errTitle: "直すべき問題を見つけたら",
     err1: "画面が崩れたり計算が止まったりすると、この端末にエラー内容が自動的に記録されます。",
-    errBold: "記録が端末の外に出ることはありません",
+    errBold: "エラー内容が自動で送られることはありません",
     err2:
-      " — 下からコピーしてコミュニティに投稿していただいて、はじめて私たちが確認できます。エラーメッセージのほか、時刻・ページのアドレス・ブラウザ・画面サイズなどの診断情報が入るので、共有する前に内容をご確認ください。",
+      "（利用記録にはエラーの文面ではなく、エラーの種類と画面・ボタンの操作が残ります） — 下からコピーしてコミュニティに投稿していただいて、はじめて私たちが確認できます。エラーメッセージのほか、時刻・ページのアドレス・ブラウザ・画面サイズなどの診断情報が入るので、共有する前に内容をご確認ください。",
     errLoggedLabel: "記録されたエラー",
     errCount: (n: number) => `${n}件`,
     errCopied: "コピーしました",
@@ -989,7 +990,7 @@ const M = {
     reviewTerm: "Repaso",
     reviewBefore:
       "Las manos donde más EV perdiste vuelven con el botón [Repasar]. Por defecto, tu historial se guarda ",
-    reviewBold: "solo en este dispositivo",
+    reviewBold: "en este dispositivo",
     reviewAfter:
       ". Inicia sesión con una cuenta de HoldemMaster para guardarlo en tu cuenta y continuar en otros dispositivos — iniciar sesión es opcional y todas las funciones, salvo el bote limpeado (solo miembros), sirven sin hacerlo",
     filterTerm: "Filtros",
@@ -998,7 +999,7 @@ const M = {
 
     myspotTerm: "Mis spots",
     myspotDef: "Después de resolver un spot tú mismo, presiona «Practicar este spot» en los resultados para crear ejercicios de ese spot y empezar a resolverlos de inmediato en la pestaña «Mis spots» del Entrenador. Se evalúan con los mismos criterios que los Spots de estudio.",
-    myspotHint: "Los ejercicios y el historial solo quedan en este dispositivo (20 spots más recientes · 500 intentos por spot). No se guardan en tu cuenta, así que no puedes continuar en otro dispositivo. Guardar de nuevo el mismo spot borra su historial anterior. Los ejercicios creados a partir de resultados calculados con una estrategia fijada llevan la indicación «Supone parte de la estrategia fijada».",
+    myspotHint: "Los ejercicios y el historial se guardan en este dispositivo (20 spots más recientes · 500 intentos por spot). No se conservan en tu cuenta, así que no puedes continuar en otro dispositivo. Guardar de nuevo el mismo spot borra su historial anterior. Los ejercicios creados a partir de resultados calculados con una estrategia fijada llevan la indicación «Supone parte de la estrategia fijada».",
 
     installTitle: "Instálalo en tu pantalla de inicio y estudia offline",
     install1:
@@ -1069,9 +1070,9 @@ const M = {
 
     errTitle: "¿Encontraste algo que debamos corregir?",
     err1: "Si la pantalla se rompe o un cálculo se congela, los detalles del error se registran automáticamente en este dispositivo. ",
-    errBold: "Los registros nunca salen de tu dispositivo",
+    errBold: "Los detalles del error nunca se envían automáticamente",
     err2:
-      " — solo los vemos si los copias abajo y los publicas en la comunidad. Contienen el mensaje de error y datos de diagnóstico como la hora, la dirección de la página, el navegador y el tamaño de pantalla. Revisa el contenido antes de compartirlos.",
+      " (los registros de uso guardan el tipo de error y el uso de pantallas y botones, no el texto del error) — solo los vemos si los copias abajo y los publicas en la comunidad. Contienen el mensaje de error y datos de diagnóstico como la hora, la dirección de la página, el navegador y el tamaño de pantalla. Revisa el contenido antes de compartirlos.",
     errLoggedLabel: "Errores registrados",
     errCount: (n: number) => `${n}`,
     errCopied: "Copiado",
@@ -1180,7 +1181,7 @@ const M = {
     reviewTerm: "Revisão",
     reviewBefore:
       "As mãos em que você mais perdeu EV voltam pelo botão [Revisar]. Por padrão, o seu histórico é salvo ",
-    reviewBold: "somente neste dispositivo",
+    reviewBold: "neste dispositivo",
     reviewAfter:
       ". Faça login com uma conta HoldemMaster para salvá-lo na sua conta e continuar em outros dispositivos — o login é opcional e todos os recursos, exceto o pote limpado (só membros), funcionam sem ele",
     filterTerm: "Filtros",
@@ -1189,7 +1190,7 @@ const M = {
 
     myspotTerm: "Meus spots",
     myspotDef: "Depois de calcular um spot você mesmo, toque em “Praticar este spot” nos resultados para criar questões desse spot e começar a respondê-las na hora na aba “Meus spots” do Treinador. A avaliação usa os mesmos critérios dos Spots de estudo.",
-    myspotHint: "As questões e o histórico ficam apenas neste dispositivo (20 spots mais recentes · 500 tentativas por spot). Não são salvos na sua conta, então não é possível continuar em outro dispositivo. Salvar o mesmo spot novamente apaga o histórico anterior. Questões criadas a partir de resultados calculados com uma estratégia fixada recebem a indicação “Pressupõe parte da estratégia fixada”.",
+    myspotHint: "As questões e o histórico ficam salvos neste dispositivo (20 spots mais recentes · 500 tentativas por spot). Não ficam guardados na sua conta, então não é possível continuar em outro dispositivo. Salvar o mesmo spot novamente apaga o histórico anterior. Questões criadas a partir de resultados calculados com uma estratégia fixada recebem a indicação “Pressupõe parte da estratégia fixada”.",
 
     installTitle: "Instale na sua tela de início e estude offline",
     install1:
@@ -1260,9 +1261,9 @@ const M = {
 
     errTitle: "Encontrou algo que devemos corrigir?",
     err1: "Se a tela quebrar ou um cálculo travar, os detalhes do erro são registrados automaticamente neste dispositivo. ",
-    errBold: "Os registros nunca saem do seu dispositivo",
+    errBold: "Os detalhes do erro nunca são enviados automaticamente",
     err2:
-      " — só os vemos se você copiá-los abaixo e publicá-los na comunidade. Eles contêm a mensagem de erro e dados de diagnóstico como o horário, o endereço da página, o navegador e o tamanho da tela. Confira o conteúdo antes de compartilhar.",
+      " (os registros de uso guardam o tipo de erro e o uso de telas e botões, não o texto do erro) — só os vemos se você copiá-los abaixo e publicá-los na comunidade. Eles contêm a mensagem de erro e dados de diagnóstico como o horário, o endereço da página, o navegador e o tamanho da tela. Confira o conteúdo antes de compartilhar.",
     errLoggedLabel: "Erros registrados",
     errCount: (n: number) => `${n}`,
     errCopied: "Copiado",
@@ -1372,7 +1373,7 @@ const M = {
     reviewTerm: "Wiederholen",
     reviewBefore:
       "Die Hände, bei denen du am meisten EV verloren hast, holst du dir über [Wiederholen] zurück. Dein Verlauf wird standardmäßig ",
-    reviewBold: "nur auf diesem Gerät",
+    reviewBold: "auf diesem Gerät",
     reviewAfter:
       " gespeichert. Melde dich mit einem HoldemMaster-Konto an, um ihn im Konto zu sichern und auf anderen Geräten weiterzumachen – die Anmeldung ist freiwillig und alle Funktionen außer Limp-Pots (nur für Mitglieder) laufen auch ohne sie",
     filterTerm: "Filter",
@@ -1381,7 +1382,7 @@ const M = {
 
     myspotTerm: "Meine Spots",
     myspotDef: "Wähle nach deiner eigenen Berechnung im Ergebnisbildschirm „Diesen Spot üben“, um Fragen aus diesem Spot zu erstellen und sie sofort im Trainer-Tab „Meine Spots“ zu beantworten. Es gelten dieselben Bewertungskriterien wie bei den Lernspots.",
-    myspotHint: "Fragen und Verlauf bleiben nur auf diesem Gerät (20 neueste Spots · 500 Versuche je Spot). Sie werden nicht in deinem Konto gespeichert, deshalb kannst du auf einem anderen Gerät nicht weitermachen. Erneutes Speichern desselben Spots löscht den bisherigen Verlauf. Fragen aus Ergebnissen mit fixierter Strategie tragen den Hinweis „Annahme einer teilweise fixierten Strategie“.",
+    myspotHint: "Fragen und Verlauf werden auf diesem Gerät gespeichert (20 neueste Spots · 500 Versuche je Spot). Sie werden nicht in deinem Konto aufbewahrt, deshalb kannst du auf einem anderen Gerät nicht weitermachen. Erneutes Speichern desselben Spots löscht den bisherigen Verlauf. Fragen aus Ergebnissen mit fixierter Strategie tragen den Hinweis „Annahme einer teilweise fixierten Strategie“.",
 
     installTitle: "Auf dem Startbildschirm installieren und offline lernen",
     install1:
@@ -1453,9 +1454,9 @@ const M = {
     errTitle: "Etwas gefunden, das wir korrigieren sollten?",
     err1:
       "Wenn die Anzeige nicht mehr stimmt oder eine Berechnung hängt, werden die Fehlerdetails automatisch auf diesem Gerät protokolliert. ",
-    errBold: "Die Protokolle verlassen dein Gerät nie",
+    errBold: "Die Fehlerdetails werden nie automatisch gesendet",
     err2:
-      " – wir sehen sie nur, wenn du sie unten kopierst und in der Community postest. Sie enthalten die Fehlermeldung und Diagnoseangaben wie Uhrzeit, Seitenadresse, Browser und Bildschirmgröße. Prüfe den Inhalt, bevor du sie teilst.",
+      " (im Nutzungsprotokoll stehen die Fehlerart und die Nutzung von Ansichten und Schaltflächen, nicht der Fehlertext) – wir sehen sie nur, wenn du sie unten kopierst und in der Community postest. Sie enthalten die Fehlermeldung und Diagnoseangaben wie Uhrzeit, Seitenadresse, Browser und Bildschirmgröße. Prüfe den Inhalt, bevor du sie teilst.",
     errLoggedLabel: "Protokollierte Fehler",
     errCount: (n: number) => `${n}`,
     errCopied: "Kopiert",
@@ -1562,7 +1563,7 @@ const M = {
       "同样是 0.08bb，在小底池里是大失误，在大底池里只是小差别。用绝对 bb 来量的话，3bet 底池会显得比实际更糟，所以改成了按占底池的比例（2026-08-15）。这两条线各有一个下限：0.02bb 和 0.05bb。计算只收敛到目标可剥削度 0.5%，比这更小的差别已经和计算噪声分不开了。",
     reviewTerm: "复习",
     reviewBefore: "亏得多的题会通过[复习]按钮再出现一次。记录默认",
-    reviewBold: "只保存在这台设备上",
+    reviewBold: "保存在这台设备上",
     reviewAfter:
       "。用 HoldemMaster 账号登录，记录就会存到账号里，换台设备也能接着做——登录是可选的，除溜入底池（会员专用）外，所有功能不登录也能用",
     filterTerm: "筛选",
@@ -1570,7 +1571,7 @@ const M = {
 
     myspotTerm: "我的场景",
     myspotDef: "自己计算完成后，在结果页面点“用这个场景练习”，就能用这个场景生成题目，并在训练器的“我的场景”标签页马上开始练习。评分标准与教学案例相同。",
-    myspotHint: "题目和记录只保存在本设备（最近20个场景·每个场景500次），不会保存到账号，所以无法在其他设备上继续练习。重新保存同一场景会清除之前的记录。用固定策略后计算的结果生成的题目，会标注“假设部分策略固定”。",
+    myspotHint: "题目和记录保存在本设备（最近20个场景·每个场景500次），不会保留在账号里，所以无法在其他设备上继续练习。重新保存同一场景会清除之前的记录。用固定策略后计算的结果生成的题目，会标注“假设部分策略固定”。",
 
     installTitle: "装到主屏幕，离线也能学",
     install1:
@@ -1634,9 +1635,9 @@ const M = {
 
     errTitle: "如果你发现了需要修的问题",
     err1: "画面出错或者计算卡住时，错误内容会自动记在这台设备上。",
-    errBold: "这些记录不会离开这台设备",
+    errBold: "错误内容不会自动发送",
     err2:
-      "——你在下面复制出来发到社区，我们才看得到。里面有错误信息，以及时间、页面地址、浏览器、屏幕尺寸等诊断信息，分享前请先检查一下内容。",
+      "（使用记录里保留错误类型和页面、按钮的使用情况，不保留错误内容）——你在下面复制出来发到社区，我们才看得到。里面有错误信息，以及时间、页面地址、浏览器、屏幕尺寸等诊断信息，分享前请先检查一下内容。",
     errLoggedLabel: "已记录的错误",
     errCount: (n: number) => `${n} 条`,
     errCopied: "已复制",
@@ -1750,7 +1751,7 @@ const M = {
     reviewTerm: "複習",
     reviewBefore: "虧得多的題會透過[複習]按鈕再出現一次。紀錄預設",
     // ⚠ ErrorToast.bodyB1·errBold와 «글자까지» 같아야 한다
-    reviewBold: "只儲存在這台裝置上",
+    reviewBold: "儲存在這台裝置上",
     reviewAfter:
       "。用 HoldemMaster 帳號登入，紀錄就會存到帳號裡，換台裝置也能接著做——登入是選用的，除跛入底池（會員專用）外，所有功能不登入也能用",
     filterTerm: "篩選",
@@ -1758,7 +1759,7 @@ const M = {
 
     myspotTerm: "我的場景",
     myspotDef: "自己計算完成後，在結果頁面按「用這個場景練習」，就能用這個場景建立題目，並在訓練器的「我的場景」分頁馬上開始練習。評分標準與教學案例相同。",
-    myspotHint: "題目和紀錄只儲存在此裝置（最近20個場景·每個場景500次），不會儲存到帳號，所以無法在其他裝置上繼續練習。重新儲存同一場景會清除之前的紀錄。用固定策略後計算的結果建立的題目，會標示「假設部分策略固定」。",
+    myspotHint: "題目和紀錄儲存在此裝置（最近20個場景·每個場景500次），不會保留在帳號裡，所以無法在其他裝置上繼續練習。重新儲存同一場景會清除之前的紀錄。用固定策略後計算的結果建立的題目，會標示「假設部分策略固定」。",
 
     installTitle: "加入主畫面，離線也能學",
     install1:
@@ -1826,9 +1827,9 @@ const M = {
     errTitle: "如果你發現了需要修的問題",
     err1: "畫面出錯或者計算卡住時，錯誤內容會自動記在這台裝置上。",
     // ⚠ ErrorToast.bodyB1·reviewBold와 같은 약속이다
-    errBold: "這些紀錄不會離開這台裝置",
+    errBold: "錯誤內容不會自動傳送",
     err2:
-      "——你在下面複製出來發到社群，我們才看得到。裡面有錯誤訊息，以及時間、頁面網址、瀏覽器、螢幕尺寸等診斷資訊，分享前請先檢查一下內容。",
+      "（使用紀錄裡保留錯誤類型和頁面、按鈕的使用情況，不保留錯誤內容）——你在下面複製出來發到社群，我們才看得到。裡面有錯誤訊息，以及時間、頁面網址、瀏覽器、螢幕尺寸等診斷資訊，分享前請先檢查一下內容。",
     errLoggedLabel: "已記錄的錯誤",
     errCount: (n: number) => `${n} 筆`,
     errCopied: "已複製",
@@ -1943,7 +1944,7 @@ const M = {
     reviewBefore:
       "Les mains où tu as perdu le plus d'EV reviennent via le bouton [Révision]. Par défaut, ton historique est stocké ",
     // ⚠ 앱의 «신뢰 약속» — ErrorToast.bodyB1와 «글자까지» 같아야 한다
-    reviewBold: "uniquement sur cet appareil",
+    reviewBold: "sur cet appareil",
     reviewAfter:
       ". Connecte-toi avec un compte HoldemMaster pour le garder sur ton compte et continuer sur d'autres appareils — la connexion est optionnelle, tout fonctionne sans, sauf les pots limpés (réservés aux membres)",
     filterTerm: "Filtres",
@@ -1952,7 +1953,7 @@ const M = {
 
     myspotTerm: "Mes spots",
     myspotDef: "Après avoir calculé un spot toi-même, choisis « Travailler ce spot » dans les résultats pour créer des exercices de ce spot et commencer tout de suite dans l’onglet « Mes spots » du Trainer. Les critères d’évaluation sont les mêmes que pour les Spots d'étude.",
-    myspotHint: "Les exercices et l’historique restent uniquement sur cet appareil (20 spots les plus récents · 500 essais par spot). Ils ne sont pas enregistrés sur ton compte : tu ne peux donc pas continuer sur un autre appareil. Enregistrer à nouveau le même spot efface son historique précédent. Les exercices créés à partir de résultats calculés avec une stratégie fixée portent la mention « Hypothèse d’une stratégie partiellement fixée ».",
+    myspotHint: "Les exercices et l’historique sont stockés sur cet appareil (20 spots les plus récents · 500 essais par spot). Ils ne sont pas conservés sur ton compte : tu ne peux donc pas continuer sur un autre appareil. Enregistrer à nouveau le même spot efface son historique précédent. Les exercices créés à partir de résultats calculés avec une stratégie fixée portent la mention « Hypothèse d’une stratégie partiellement fixée ».",
 
     installTitle: "Installe-le sur ton écran d'accueil et étudie hors ligne",
     install1:
@@ -2025,9 +2026,9 @@ const M = {
     errTitle: "Tu as trouvé quelque chose à corriger ?",
     err1: "Si quelque chose s'affiche mal ou qu'un calcul se fige, les détails de l'erreur sont enregistrés automatiquement sur cet appareil. ",
     // ⚠ ErrorToast.bodyB1·reviewBold와 같은 약속이다
-    errBold: "Ces journaux ne quittent jamais ton appareil",
+    errBold: "Les détails de l'erreur ne sont jamais envoyés automatiquement",
     err2:
-      " — on ne les voit que si tu les copies ci-dessous et les postes dans la communauté. Ils contiennent le message d'erreur et des infos de diagnostic comme l'heure, l'adresse de la page, le navigateur et la taille d'écran. Vérifie le contenu avant de les partager.",
+      " (les données d'utilisation gardent le type d'erreur et l'usage des écrans et boutons, pas le texte de l'erreur) — on ne les voit que si tu les copies ci-dessous et les postes dans la communauté. Ils contiennent le message d'erreur et des infos de diagnostic comme l'heure, l'adresse de la page, le navigateur et la taille d'écran. Vérifie le contenu avant de les partager.",
     errLoggedLabel: "Erreurs enregistrées",
     errCount: (n: number) => `${n}`,
     errCopied: "Copié",
@@ -2144,7 +2145,7 @@ const M = {
     reviewBefore:
       "Hand yang paling banyak membuang EV Anda muncul kembali lewat tombol [Tinjau ulang]. Secara default, riwayat Anda disimpan ",
     // ⚠ 앱의 «신뢰 약속» — ErrorToast.bodyB1와 «글자까지» 같아야 한다
-    reviewBold: "hanya di perangkat ini",
+    reviewBold: "di perangkat ini",
     reviewAfter:
       ". Login dengan akun HoldemMaster untuk menyimpannya di akun Anda dan melanjutkan di perangkat lain — login bersifat opsional, semuanya tetap berfungsi tanpa login kecuali pot limp (khusus anggota)",
     filterTerm: "Filter",
@@ -2153,7 +2154,7 @@ const M = {
 
     myspotTerm: "Spot saya",
     myspotDef: "Setelah menghitung spot sendiri, tekan “Latih spot ini” di layar hasil untuk membuat soal dari spot itu dan langsung mengerjakannya di tab “Spot saya” pada Trainer. Penilaiannya memakai kriteria yang sama dengan Spot belajar.",
-    myspotHint: "Soal dan riwayat hanya tersimpan di perangkat ini (20 spot terbaru · 500 percobaan per spot). Keduanya tidak disimpan ke akun, jadi Anda tidak dapat melanjutkan di perangkat lain. Menyimpan ulang spot yang sama menghapus riwayat sebelumnya. Soal yang dibuat dari hasil perhitungan dengan strategi terkunci diberi keterangan “Mengasumsikan sebagian strategi dikunci”.",
+    myspotHint: "Soal dan riwayat tersimpan di perangkat ini (20 spot terbaru · 500 percobaan per spot). Keduanya tidak disimpan di akun, jadi Anda tidak dapat melanjutkan di perangkat lain. Menyimpan ulang spot yang sama menghapus riwayat sebelumnya. Soal yang dibuat dari hasil perhitungan dengan strategi terkunci diberi keterangan “Mengasumsikan sebagian strategi dikunci”.",
 
     installTitle: "Pasang ke layar utama dan belajar saat offline",
     install1:
@@ -2226,9 +2227,9 @@ const M = {
     errTitle: "Menemukan sesuatu yang perlu diperbaiki?",
     err1: "Kalau tampilan rusak atau perhitungan macet, detail error-nya otomatis dicatat di perangkat ini. ",
     // ⚠ ErrorToast.bodyB1·reviewBold와 같은 약속이다
-    errBold: "Catatan ini tidak pernah keluar dari perangkat Anda",
+    errBold: "Detail error tidak pernah dikirim otomatis",
     err2:
-      " — kami hanya melihatnya kalau Anda menyalinnya di bawah dan mempostingnya di komunitas. Isinya pesan error dan info diagnostik seperti waktu, alamat halaman, browser, dan ukuran layar. Periksa isinya sebelum membagikannya.",
+      " (catatan penggunaan menyimpan jenis error serta penggunaan layar dan tombol, bukan teks error) — kami hanya melihatnya kalau Anda menyalinnya di bawah dan mempostingnya di komunitas. Isinya pesan error dan info diagnostik seperti waktu, alamat halaman, browser, dan ukuran layar. Periksa isinya sebelum membagikannya.",
     errLoggedLabel: "Error tercatat",
     errCount: (n: number) => `${n}`,
     errCopied: "Tersalin",
@@ -2343,7 +2344,7 @@ const M = {
     reviewBefore:
       "Tangan yang paling banyak membuang EV anda akan muncul semula melalui butang [Semak semula]. Secara lalai, rekod anda disimpan ",
     // ⚠ 앱의 «신뢰 약속» — ErrorToast.bodyB1와 «글자까지» 같아야 한다
-    reviewBold: "hanya pada peranti ini",
+    reviewBold: "pada peranti ini",
     reviewAfter:
       ". Log masuk dengan akaun HoldemMaster untuk menyimpannya dalam akaun anda dan menyambung semula pada peranti lain — log masuk tidak diwajibkan, semuanya tetap berfungsi tanpa log masuk kecuali pot limp (khas untuk ahli)",
     filterTerm: "Penapis",
@@ -2352,7 +2353,7 @@ const M = {
 
     myspotTerm: "Spot saya",
     myspotDef: "Selepas mengira spot sendiri, tekan “Berlatih spot ini” pada skrin hasil untuk menghasilkan soalan daripada spot itu dan terus menjawabnya dalam tab “Spot saya” pada Trainer GTO. Kriteria penilaiannya sama dengan Spot belajar.",
-    myspotHint: "Soalan dan rekod kekal pada peranti ini sahaja (20 spot terkini · 500 cubaan bagi setiap spot). Kedua-duanya tidak disimpan dalam akaun anda, jadi anda tidak boleh menyambung pada peranti lain. Menyimpan semula spot yang sama memadamkan rekod sebelumnya. Soalan daripada hasil yang dikira dengan strategi terkunci ditandai “Andaian sebahagian strategi dikunci”.",
+    myspotHint: "Soalan dan rekod disimpan pada peranti ini (20 spot terkini · 500 cubaan bagi setiap spot). Kedua-duanya tidak tersimpan dalam akaun anda, jadi anda tidak boleh menyambung pada peranti lain. Menyimpan semula spot yang sama memadamkan rekod sebelumnya. Soalan daripada hasil yang dikira dengan strategi terkunci ditandai “Andaian sebahagian strategi dikunci”.",
 
     installTitle: "Tambah ke skrin utama dan belajar di luar talian",
     install1:
@@ -2425,9 +2426,9 @@ const M = {
     errTitle: "Jumpa sesuatu yang perlu kami baiki?",
     err1: "Kalau paparan rosak atau pengiraan tersekat, butiran ralatnya dicatat secara automatik pada peranti ini. ",
     // ⚠ ErrorToast.bodyB1·reviewBold와 같은 약속이다
-    errBold: "Rekod ini tidak pernah keluar daripada peranti anda",
+    errBold: "Butiran ralat tidak pernah dihantar secara automatik",
     err2:
-      " — kami hanya melihatnya kalau anda menyalinnya di bawah dan menyiarkannya di komuniti. Isinya mesej ralat dan maklumat diagnostik seperti masa, alamat halaman, pelayar dan saiz skrin. Semak kandungannya sebelum berkongsi.",
+      " (rekod penggunaan menyimpan jenis ralat serta penggunaan skrin dan butang, bukan teks ralat) — kami hanya melihatnya kalau anda menyalinnya di bawah dan menyiarkannya di komuniti. Isinya mesej ralat dan maklumat diagnostik seperti masa, alamat halaman, pelayar dan saiz skrin. Semak kandungannya sebelum berkongsi.",
     errLoggedLabel: "Ralat tercatat",
     errCount: (n: number) => `${n}`,
     errCopied: "Disalin",
@@ -2512,13 +2513,13 @@ const M = {
     verdictHint: "एक ही 0.08bb नुकसान छोटे pot में गलती और बड़े pot में स्वीकार्य हो सकता है। केवल bb से मूल्यांकन करने पर 3-bet pot में प्रदर्शन ज़रूरत से अधिक ख़राब दिखता था, इसलिए 2026-08-15 से pot के अनुपात वाला तरीका अपनाया गया। सीमाओं के न्यूनतम मान 0.02bb / 0.05bb हैं। लक्ष्य exploitability 0.5% पर गणना रोकी जाती है; बहुत छोटे EV अंतर को सटीक निष्कर्ष मानने से बचने के लिए यह गुंजाइश रखी गई है।",
     reviewTerm: "दोबारा देखें",
     reviewBefore: "सबसे अधिक EV नुकसान वाले हैंड [दोबारा देखें] से फिर मिलते हैं। डिफ़ॉल्ट रूप से इतिहास ",
-    reviewBold: "सिर्फ़ इस डिवाइस पर",
+    reviewBold: "इस डिवाइस पर",
     reviewAfter: " सेव होता है। HoldemMaster खाते में लॉग इन करके इसे खाते में रख सकते हैं और दूसरे डिवाइस पर जारी रख सकते हैं। लॉग इन करना ज़रूरी नहीं — Limp pot (सिर्फ़ सदस्यों के लिए) को छोड़कर सभी सुविधाएँ उसके बिना भी इस्तेमाल कर सकते हैं।",
     filterTerm: "फ़िल्टर",
     filterDef: "कमज़ोर हिस्सों पर ध्यान दें: single raised pot, 3-bet pot या blind बनाम blind।",
     myspotTerm: "मेरे स्पॉट",
     myspotDef: "खुद स्पॉट की गणना पूरी करने के बाद परिणाम स्क्रीन पर “इस स्पॉट का अभ्यास करें” दबाएँ। इससे उसी स्पॉट के सवाल बनेंगे और आप Trainer के “मेरे स्पॉट” टैब में तुरंत अभ्यास शुरू कर सकते हैं। मूल्यांकन के मानदंड अभ्यास स्पॉट जैसे ही हैं।",
-    myspotHint: "सवाल और इतिहास सिर्फ़ इस डिवाइस पर रहते हैं (सबसे हाल के 20 स्पॉट · हर स्पॉट के 500 प्रयास)। वे खाते में नहीं सहेजे जाते, इसलिए दूसरे डिवाइस पर जारी नहीं रख सकते। उसी स्पॉट को फिर से सहेजने पर पिछला इतिहास मिट जाता है। लॉक की गई रणनीति के साथ गणना किए गए परिणाम से बने सवालों पर “रणनीति का एक हिस्सा लॉक होने की धारणा” लिखा होता है।",
+    myspotHint: "सवाल और इतिहास इस डिवाइस पर सहेजे जाते हैं (सबसे हाल के 20 स्पॉट · हर स्पॉट के 500 प्रयास)। वे खाते में नहीं रखे जाते, इसलिए दूसरे डिवाइस पर जारी नहीं रख सकते। उसी स्पॉट को फिर से सहेजने पर पिछला इतिहास मिट जाता है। लॉक की गई रणनीति के साथ गणना किए गए परिणाम से बने सवालों पर “रणनीति का एक हिस्सा लॉक होने की धारणा” लिखा होता है।",
 
     installTitle: "होम स्क्रीन पर जोड़ें और ऑफ़लाइन अभ्यास करें",
     install1: "इस सॉल्वर को ऐप की तरह होम स्क्रीन पर जोड़ सकते हैं। अलग से इंस्टॉलर फ़ाइल डाउनलोड करने की ज़रूरत नहीं। Chrome या Edge में एड्रेस बार के दाईं ओर ",
@@ -2571,8 +2572,8 @@ const M = {
     tDef5: "यह दूसरे खिलाड़ी की बारी है — ऊपर की एक्शन पट्टी में कोई और स्थिति चुनें",
     errTitle: "कोई समस्या मिली?",
     err1: "स्क्रीन ख़राब दिखे या गणना अटक जाए तो त्रुटि का विवरण इस डिवाइस पर अपने आप दर्ज होता है। ",
-    errBold: "लॉग अपने आप बाहर नहीं भेजे जाते",
-    err2: "। हमें तभी दिखते हैं जब आप नीचे से कॉपी करके कम्युनिटी में पोस्ट करते हैं। इनमें त्रुटि संदेश के साथ समय, पेज का पता, ब्राउज़र और स्क्रीन साइज़ जैसी डायग्नॉस्टिक जानकारी होती है। शेयर करने से पहले कॉपी किया गया विवरण देख लें।",
+    errBold: "त्रुटि के विवरण कभी अपने आप नहीं भेजे जाते",
+    err2: " (उपयोग रिकॉर्ड में त्रुटि का प्रकार और स्क्रीन व बटन का उपयोग रहता है, त्रुटि का टेक्स्ट नहीं)। हमें तभी दिखते हैं जब आप नीचे से कॉपी करके कम्युनिटी में पोस्ट करते हैं। इनमें त्रुटि संदेश के साथ समय, पेज का पता, ब्राउज़र और स्क्रीन साइज़ जैसी डायग्नॉस्टिक जानकारी होती है। शेयर करने से पहले कॉपी किया गया विवरण देख लें।",
     errLoggedLabel: "दर्ज त्रुटियाँ",
     errCount: (n: number) => `${n}`,
     errCopied: "कॉपी हो गया",
@@ -2680,7 +2681,7 @@ const M = {
     reviewTerm: "Tekrar",
     reviewBefore:
       "En çok EV kaybettiğin eller [Tekrar] düğmesiyle geri gelir. Varsayılan olarak geçmişin ",
-    reviewBold: "yalnızca bu cihazda",
+    reviewBold: "bu cihazda",
     reviewAfter:
       " saklanır. Hesabında tutmak ve diğer cihazlarda devam etmek için HoldemMaster hesabıyla giriş yap — giriş isteğe bağlıdır, limp pot (yalnızca üyeler) dışında her özellik giriş yapmadan da çalışır",
     filterTerm: "Filtreler",
@@ -2689,7 +2690,7 @@ const M = {
 
     myspotTerm: "Spotlarım",
     myspotDef: "Bir spotu kendin çözdükten sonra sonuç ekranında “Bu spotta pratik yap” seçeneğine bas; sorular oluşturulur ve GTO Trainer'daki “Spotlarım” sekmesinde hemen oynamaya başlarsın. Puanlama örnek spotlarla aynı ölçütleri kullanır.",
-    myspotHint: "Sorular ve geçmiş yalnızca bu cihazda kalır (en son 20 spot · spot başına 500 deneme). Hesabına kaydedilmez, bu yüzden başka bir cihazda devam edemezsin. Aynı spotu yeniden kaydetmek önceki geçmişini siler. Kilitli bir stratejiyle hesaplanmış sonuçlardan yapılan sorular “Stratejinin bir kısmının sabit olduğu varsayılır” diye işaretlenir.",
+    myspotHint: "Sorular ve geçmiş bu cihazda saklanır (en son 20 spot · spot başına 500 deneme). Hesabında tutulmaz, bu yüzden başka bir cihazda devam edemezsin. Aynı spotu yeniden kaydetmek önceki geçmişini siler. Kilitli bir stratejiyle hesaplanmış sonuçlardan yapılan sorular “Stratejinin bir kısmının sabit olduğu varsayılır” diye işaretlenir.",
 
     installTitle: "Ana ekrana ekle ve çevrimdışı çalış",
     install1:
@@ -2760,9 +2761,9 @@ const M = {
 
     errTitle: "Düzeltmemiz gereken bir şey mi buldun?",
     err1: "Ekran bozulursa ya da hesaplama donarsa hata ayrıntıları bu cihaza otomatik kaydedilir. ",
-    errBold: "Kayıtlar cihazından asla çıkmaz",
+    errBold: "Hata ayrıntıları asla otomatik gönderilmez",
     err2:
-      " — onları ancak aşağıdan kopyalayıp toplulukta paylaşırsan görürüz. Hata mesajını ve saat, sayfa adresi, tarayıcı, ekran boyutu gibi tanılama bilgilerini içerir. Paylaşmadan önce içeriği kontrol et.",
+      " (kullanım kayıtlarında hata metni değil, hata türü ile ekran ve düğme kullanımı tutulur) — onları ancak aşağıdan kopyalayıp toplulukta paylaşırsan görürüz. Hata mesajını ve saat, sayfa adresi, tarayıcı, ekran boyutu gibi tanılama bilgilerini içerir. Paylaşmadan önce içeriği kontrol et.",
     errLoggedLabel: "Kaydedilen hatalar",
     errCount: (n: number) => `${n}`,
     errCopied: "Kopyalandı",
@@ -2870,7 +2871,7 @@ const M = {
     reviewTerm: "Xem lại",
     reviewBefore:
       "Những ván bạn mất nhiều EV nhất sẽ quay lại qua nút [Xem lại]. Mặc định, lịch sử của bạn được lưu ",
-    reviewBold: "chỉ trên thiết bị này",
+    reviewBold: "trên thiết bị này",
     reviewAfter:
       ". Đăng nhập tài khoản HoldemMaster để lưu vào tài khoản và học tiếp trên thiết bị khác — đăng nhập là tùy chọn, mọi tính năng trừ pot limp (chỉ dành cho thành viên) đều dùng được khi không đăng nhập",
     filterTerm: "Bộ lọc",
@@ -2879,7 +2880,7 @@ const M = {
 
     myspotTerm: "Spot của tôi",
     myspotDef: "Sau khi tự giải một spot, chọn “Luyện tập spot này” trên màn hình kết quả để tạo câu hỏi từ spot đó và luyện ngay trong tab “Spot của tôi” của Trainer GTO. Cách chấm giống spot mẫu.",
-    myspotHint: "Câu hỏi và lịch sử chỉ lưu trên thiết bị này (20 spot gần nhất · 500 lần thử mỗi spot). Chúng không lưu vào tài khoản, nên bạn không thể học tiếp trên thiết bị khác. Lưu lại cùng một spot sẽ xóa lịch sử cũ của spot đó. Câu hỏi tạo từ kết quả tính với chiến lược bị khóa sẽ có nhãn “Giả định một phần chiến lược được cố định”.",
+    myspotHint: "Câu hỏi và lịch sử được lưu trên thiết bị này (20 spot gần nhất · 500 lần thử mỗi spot). Chúng không được giữ trong tài khoản, nên bạn không thể học tiếp trên thiết bị khác. Lưu lại cùng một spot sẽ xóa lịch sử cũ của spot đó. Câu hỏi tạo từ kết quả tính với chiến lược bị khóa sẽ có nhãn “Giả định một phần chiến lược được cố định”.",
 
     installTitle: "Cài lên màn hình chính và học khi không có mạng",
     install1:
@@ -2950,9 +2951,9 @@ const M = {
 
     errTitle: "Gặp lỗi cần sửa?",
     err1: "Nếu màn hình hiển thị lỗi hoặc solver bị treo khi giải, chi tiết lỗi sẽ được tự động ghi lại trên thiết bị này. ",
-    errBold: "Nhật ký không bao giờ rời khỏi thiết bị của bạn",
+    errBold: "Chi tiết lỗi không bao giờ được tự động gửi đi",
     err2:
-      " — chúng tôi chỉ thấy khi bạn sao chép bên dưới và đăng lên cộng đồng. Nhật ký gồm thông báo lỗi và thông tin chẩn đoán như thời điểm, địa chỉ trang, trình duyệt, kích thước màn hình. Hãy xem lại nội dung trước khi chia sẻ.",
+      " (bản ghi sử dụng lưu loại lỗi và thao tác với màn hình, nút bấm, không lưu nội dung lỗi) — chúng tôi chỉ thấy khi bạn sao chép bên dưới và đăng lên cộng đồng. Chi tiết lỗi gồm thông báo lỗi và thông tin chẩn đoán như thời điểm, địa chỉ trang, trình duyệt, kích thước màn hình. Hãy xem lại nội dung trước khi chia sẻ.",
     errLoggedLabel: "Lỗi đã ghi",
     errCount: (n: number) => `${n}`,
     errCopied: "Đã sao chép",
@@ -3060,7 +3061,7 @@ const M = {
     reviewTerm: "Разбор",
     reviewBefore:
       "Раздачи, где потеряно больше всего EV, возвращаются по кнопке [Разбор]. По умолчанию история хранится ",
-    reviewBold: "только на этом устройстве",
+    reviewBold: "на этом устройстве",
     reviewAfter:
       ". Войди в аккаунт HoldemMaster, чтобы хранить её в аккаунте и продолжать на других устройствах, — вход необязателен, всё, кроме лимп-потов (только для участников), работает и без него",
     filterTerm: "Фильтры",
@@ -3069,7 +3070,7 @@ const M = {
 
     myspotTerm: "Мои споты",
     myspotDef: "Рассчитав спот самостоятельно, нажми «Тренировать этот спот» на экране результатов: из него получатся задачи, и их можно сразу решать во вкладке «Мои споты» GTO-тренажёра. Оценка — по тем же критериям, что и в учебных спотах.",
-    myspotHint: "Задачи и история хранятся только на этом устройстве (20 последних спотов · 500 попыток на спот). В аккаунт они не сохраняются, поэтому продолжить на другом устройстве нельзя. Повторное сохранение того же спота стирает его прежнюю историю. Задачи из результатов, рассчитанных с зафиксированной стратегией, помечаются меткой «Часть стратегии считается зафиксированной».",
+    myspotHint: "Задачи и история хранятся на этом устройстве (20 последних спотов · 500 попыток на спот). В аккаунте они не хранятся, поэтому продолжить на другом устройстве нельзя. Повторное сохранение того же спота стирает его прежнюю историю. Задачи из результатов, рассчитанных с зафиксированной стратегией, помечаются меткой «Часть стратегии считается зафиксированной».",
 
     installTitle: "Добавь на главный экран и занимайся офлайн",
     install1:
@@ -3140,9 +3141,9 @@ const M = {
 
     errTitle: "Что-то нужно исправить?",
     err1: "Если экран ломается или расчёт зависает, подробности ошибки автоматически записываются на этом устройстве. ",
-    errBold: "Журнал никогда не покидает твоё устройство",
+    errBold: "Журнал ошибок никогда не отправляется автоматически",
     err2:
-      " — мы увидим его, только если ты скопируешь его кнопкой ниже и опубликуешь в сообществе. В нём текст ошибки и диагностические данные, например время, адрес страницы, браузер и размер экрана. Перед тем как делиться, проверь содержимое.",
+      " (в записях об использовании остаются тип ошибки и действия с экранами и кнопками, а не текст ошибки) — мы увидим его, только если ты скопируешь его кнопкой ниже и опубликуешь в сообществе. В нём текст ошибки и диагностические данные, например время, адрес страницы, браузер и размер экрана. Перед тем как делиться, проверь содержимое.",
     errLoggedLabel: "Записанные ошибки",
     errCount: (n: number) => `${n}`,
     errCopied: "Скопировано",
@@ -3250,7 +3251,7 @@ const M = {
     reviewTerm: "المراجعة",
     reviewBefore:
       "الأيدي ذات أكبر خسارة EV تعود عبر زر [مراجعة]. افتراضيًا يُحفظ سجلّك ",
-    reviewBold: "على هذا الجهاز فقط",
+    reviewBold: "على هذا الجهاز",
     reviewAfter:
       ". سجّل الدخول بحساب HoldemMaster ليُحفظ في حسابك وتتابع على أجهزة أخرى — تسجيل الدخول اختياري، وكل الميزات تعمل دونه ما عدا بوت الليمب (للأعضاء فقط)",
     filterTerm: "التصفية",
@@ -3259,7 +3260,7 @@ const M = {
 
     myspotTerm: "مواقفي",
     myspotDef: "بعد حلّ موقف بنفسك، اختر [تدريب على هذا الموقف] في شاشة النتائج لتنشئ منه أسئلة وتبدأ حلّها فورًا في تبويب «مواقفي» في «مدرّب GTO». يجري التقييم بالمعايير نفسها المستعملة في «مواقف تدريبية».",
-    myspotHint: "تبقى الأسئلة والسجل على هذا الجهاز فقط (المواقف المحفوظة: آخر 20 · المحاولات لكل موقف: 500). لا تُحفظ في حسابك، فلا يمكن المتابعة على جهاز آخر. حفظ الموقف نفسه مرة أخرى يمسح سجله السابق. الأسئلة المأخوذة من نتائج حُسبت مع استراتيجية مثبّتة تحمل الوسم «جزء من الاستراتيجية يُعتبر مثبّتًا».",
+    myspotHint: "تُحفظ الأسئلة والسجل على هذا الجهاز (المواقف المحفوظة: آخر 20 · المحاولات لكل موقف: 500). لا يُحتفظ بها في حسابك، فلا يمكن المتابعة على جهاز آخر. حفظ الموقف نفسه مرة أخرى يمسح سجله السابق. الأسئلة المأخوذة من نتائج حُسبت مع استراتيجية مثبّتة تحمل الوسم «جزء من الاستراتيجية يُعتبر مثبّتًا».",
 
     installTitle: "أضفه إلى الشاشة الرئيسية وتدرّب دون اتصال",
     install1:
@@ -3330,9 +3331,9 @@ const M = {
 
     errTitle: "شيء يحتاج إلى إصلاح؟",
     err1: "إذا تعطّلت الشاشة أو توقّف الحساب، تُسجَّل تفاصيل الخطأ تلقائيًا على هذا الجهاز. ",
-    errBold: "السجل لا يغادر جهازك أبدًا",
+    errBold: "لا يُرسَل سجل الأخطاء تلقائيًا أبدًا",
     err2:
-      " — لا نراه إلا بعد نسخه أدناه ونشره في المجتمع. يحوي رسالة الخطأ وبيانات تشخيصية مثل الوقت وعنوان الصفحة والمتصفح وحجم الشاشة. راجع المحتوى قبل مشاركته.",
+      " (تحتفظ سجلات الاستخدام بنوع الخطأ واستخدام الشاشات والأزرار، لا بنص الخطأ) — لا نراه إلا بعد نسخه أدناه ونشره في المجتمع. يحوي رسالة الخطأ وبيانات تشخيصية مثل الوقت وعنوان الصفحة والمتصفح وحجم الشاشة. راجع المحتوى قبل مشاركته.",
     errLoggedLabel: "الأخطاء المسجّلة",
     errCount: (n: number) => `${n}`,
     errCopied: "تم النسخ!",
@@ -3440,7 +3441,7 @@ const M = {
     reviewTerm: "Ripasso",
     reviewBefore:
       "Con il pulsante [Ripasso] ritrovi le mani in cui hai perso più EV. Per impostazione predefinita, la cronologia resta ",
-    reviewBold: "solo su questo dispositivo",
+    reviewBold: "su questo dispositivo",
     reviewAfter:
       ". Accedi con un account HoldemMaster per salvarla nel tuo account e continuare su altri dispositivi. L’accesso è facoltativo: tutte le funzioni, tranne i piatti limpati (riservati agli iscritti), restano disponibili anche senza",
     filterTerm: "Filtri",
@@ -3449,7 +3450,7 @@ const M = {
 
     myspotTerm: "I miei spot",
     myspotDef: "Dopo aver calcolato uno spot, premi «Allenati su questo spot» nei risultati per creare domande e iniziare subito ad allenarti nella scheda «I miei spot» del Trainer GTO. I criteri di valutazione sono gli stessi degli Esempi.",
-    myspotHint: "Domande e cronologia restano solo su questo dispositivo (gli ultimi 20 spot · 500 tentativi per spot). Non vengono salvate nell’account, quindi non puoi riprendere su un altro dispositivo. Salvare di nuovo lo stesso spot elimina la sua cronologia precedente. Le domande ricavate da risultati con una strategia bloccata riportano «Ipotesi: parte della strategia fissata».",
+    myspotHint: "Domande e cronologia vengono salvate su questo dispositivo (gli ultimi 20 spot · 500 tentativi per spot). Non vengono conservate nell’account, quindi non puoi riprendere su un altro dispositivo. Salvare di nuovo lo stesso spot elimina la sua cronologia precedente. Le domande ricavate da risultati con una strategia bloccata riportano «Ipotesi: parte della strategia fissata».",
 
     installTitle: "Installa nella schermata Home e studia offline",
     install1:
@@ -3520,9 +3521,9 @@ const M = {
 
     errTitle: "Hai trovato un problema da correggere?",
     err1: "Se la schermata non funziona o un calcolo si blocca, i dettagli dell’errore vengono registrati automaticamente su questo dispositivo. ",
-    errBold: "Il registro resta sul tuo dispositivo",
+    errBold: "Il registro degli errori non viene mai inviato automaticamente",
     err2:
-      ": possiamo leggerlo solo se lo copi qui sotto e lo pubblichi nella comunità. Contiene il messaggio di errore e dati diagnostici come ora, indirizzo della pagina, browser e dimensioni dello schermo. Controlla il contenuto prima di condividerlo.",
+      " (i dati di utilizzo conservano il tipo di errore e l'uso di schermate e pulsanti, non il testo dell'errore): possiamo leggerlo solo se lo copi qui sotto e lo pubblichi nella comunità. Contiene il messaggio di errore e dati diagnostici come ora, indirizzo della pagina, browser e dimensioni dello schermo. Controlla il contenuto prima di condividerlo.",
     errLoggedLabel: "Errori registrati",
     errCount: (n: number) => `${n}`,
     errCopied: "Copiato",
@@ -3605,13 +3606,13 @@ const M = {
     verdictHint: "Te same 0,08bb to duży błąd w małej puli i drobny w dużej. Ocena według bezwzględnej straty w bb zaniżała oceny w pulach 3-bet, dlatego 15.08.2026 wprowadzono ocenę względem puli. Progi mają dolne granice (0,02bb / 0,05bb): obliczenia dochodzą jedynie do docelowej exploitability 0,5%, więc mniejszych różnic nie da się odróżnić od szumu numerycznego solvera.",
     reviewTerm: "Powtórka",
     reviewBefore: "Przycisk [Powtórz błędy] przywraca rozdania, w których stracono najwięcej EV. Domyślnie historia jest zapisywana ",
-    reviewBold: "tylko na tym urządzeniu",
+    reviewBold: "na tym urządzeniu",
     reviewAfter: ". Zaloguj się na konto HoldemMaster, aby zapisać ją na koncie i kontynuować na innych urządzeniach — logowanie jest opcjonalne, a wszystkie funkcje poza pulami limpowanymi (tylko po zalogowaniu) działają także bez niego",
     filterTerm: "Filtry",
     filterDef: "Ćwicz tylko sytuacje, które sprawiają ci trudność: pule po jednym podbiciu, pule 3-bet lub grę blind przeciw blind",
     myspotTerm: "Moje spoty",
     myspotDef: "Po samodzielnym obliczeniu spotu wybierz „Ćwicz ten spot” na ekranie wyników, aby utworzyć z niego pytania i od razu rozpocząć trening w zakładce „Moje spoty”. Kryteria oceny są takie same jak w przykładach.",
-    myspotHint: "Pytania i historia pozostają tylko na tym urządzeniu (20 ostatnich spotów · 500 prób na spot). Nie są zapisywane na koncie, więc nie możesz kontynuować na innym urządzeniu. Ponowne zapisanie tego samego spotu usuwa jego wcześniejszą historię. Pytania z wyników obliczonych przy zablokowanej strategii mają oznaczenie „Założenie: część strategii jest ustalona”.",
+    myspotHint: "Pytania i historia są zapisywane na tym urządzeniu (20 ostatnich spotów · 500 prób na spot). Nie są przechowywane na koncie, więc nie możesz kontynuować na innym urządzeniu. Ponowne zapisanie tego samego spotu usuwa jego wcześniejszą historię. Pytania z wyników obliczonych przy zablokowanej strategii mają oznaczenie „Założenie: część strategii jest ustalona”.",
     installTitle: "Dodaj do ekranu głównego i ucz się offline",
     install1: "Możesz dodać solver do ekranu głównego jak aplikację, bez pliku instalacyjnego. W Chrome lub Edge kliknij ",
     installBold1: "ikonę instalacji",
@@ -3663,8 +3664,8 @@ const M = {
     tDef5: "Oglądasz węzeł, w którym decyduje przeciwnik — wybierz inny punkt na górnym pasku",
     errTitle: "Jest coś do poprawienia?",
     err1: "Jeśli ekran przestanie działać lub obliczenia się zawieszą, szczegóły błędu zostaną automatycznie zapisane na tym urządzeniu. ",
-    errBold: "Dziennik błędów nie opuszcza urządzenia",
-    err2: " — zobaczymy go dopiero, gdy skopiujesz go poniżej i opublikujesz w społeczności. Zawiera komunikat błędu i dane diagnostyczne, takie jak godzina, adres strony, przeglądarka i rozmiar ekranu. Przed udostępnieniem sprawdź treść.",
+    errBold: "Dziennik błędów nigdy nie jest wysyłany automatycznie",
+    err2: " (rejestr użycia zawiera rodzaj błędu oraz użycie ekranów i przycisków, bez treści błędu) — zobaczymy go dopiero, gdy skopiujesz go poniżej i opublikujesz w społeczności. Zawiera komunikat błędu i dane diagnostyczne, takie jak godzina, adres strony, przeglądarka i rozmiar ekranu. Przed udostępnieniem sprawdź treść.",
     errLoggedLabel: "Zapisane błędy",
     errCount: (n: number) => `${localizeNumber(String(n))}`,
     errCopied: "Skopiowano",
@@ -3773,7 +3774,7 @@ const M = {
     reviewTerm: "ทบทวน",
     reviewBefore:
       "ปุ่ม “ทบทวน” จะนำมือที่เสีย EV มากที่สุดกลับมาให้ลองอีกครั้ง โดยค่าเริ่มต้น ประวัติจะบันทึกไว้",
-    reviewBold: "บนอุ⁠ป⁠ก⁠ร⁠ณ์นี้เท่านั้น",
+    reviewBold: "บนอุ⁠ป⁠ก⁠ร⁠ณ์นี้",
     reviewAfter:
       " เข้าสู่ระบบด้วยบัญชี HoldemMaster เพื่อเก็บประวัติไว้ในบัญชีและฝึกต่อบนอุ⁠ป⁠ก⁠ร⁠ณ์อื่⁠นได้ การเข้าสู่ระบบเป็นทางเลือก ทุกฟีเจอร์ใช้ได้โดยไม่เข้าสู่ระบบ ยกเว้นพอต limp ซึ่งใช้ได้เฉพาะสมาชิก",
     filterTerm: "ตัวกรอง",
@@ -3782,7 +3783,7 @@ const M = {
 
     myspotTerm: "สถานการณ์ของฉัน",
     myspotDef: "หลังคำนวณสถานการณ์ด้วยตัวเอง เลือก “ฝึกสถานการณ์นี้” ในหน้าผลลัพธ์เพื่อสร้างโจทย์และเริ่มฝึกได้ทันทีในแท็บ “สถานการณ์ของฉัน” ของ “ฝึก GTO” ใช้เกณฑ์ประเมินเดียวกับสถานการณ์สำหรับศึกษา",
-    myspotHint: "โจทย์และประวัติเก็บบนอุ⁠ป⁠ก⁠ร⁠ณ์นี้เท่านั้น (20 สถานการณ์ล่าสุด · 500 ครั้งต่อสถานการณ์) ไม่ได้บันทึกในบัญชี จึงฝึกต่อบนอุ⁠ป⁠ก⁠ร⁠ณ์อื่⁠นไม่ได้ ห⁠า⁠กบันทึกสถานการณ์เดิมอีกครั้ง ประวัติเดิมของสถานการณ์นั้นจะถูกล้าง โจทย์จากผลที่คำนวณโดยล็อกกลยุทธ์ไว้จะมีข้อความ “สมมติฐาน: กลยุทธ์บางส่วนคงที่” กำกับ",
+    myspotHint: "โจทย์และประวัติเก็บไว้บนอุ⁠ป⁠ก⁠ร⁠ณ์นี้ (20 สถานการณ์ล่าสุด · 500 ครั้งต่อสถานการณ์) ไม่ได้เก็บไว้ในบัญชี จึงฝึกต่อบนอุ⁠ป⁠ก⁠ร⁠ณ์อื่⁠นไม่ได้ ห⁠า⁠กบันทึกสถานการณ์เดิมอีกครั้ง ประวัติเดิมของสถานการณ์นั้นจะถูกล้าง โจทย์จากผลที่คำนวณโดยล็อกกลยุทธ์ไว้จะมีข้อความ “สมมติฐาน: กลยุทธ์บางส่วนคงที่” กำกับ",
 
     installTitle: "เพิ่มไปยังหน้าจอโฮมแล้วศึกษาแบบอ⁠อ⁠ฟ⁠ไ⁠ล⁠น์",
     install1:
@@ -3853,9 +3854,9 @@ const M = {
 
     errTitle: "พบสิ่งที่ควรแก้ไข?",
     err1: "ห⁠า⁠กหน้าจอแสดงผลผิดปกติหรือการคำนวณค้าง ระบบจะบันทึกรายละเอียดข้อผิดพลาดไว้บนอุ⁠ป⁠ก⁠ร⁠ณ์นี้โดยอัตโนมัติ ",
-    errBold: "บันทึกจะไม่ถูกส่งไปนอกอุ⁠ป⁠ก⁠ร⁠ณ์",
+    errBold: "รายละเอียดข้อผิดพลาดจะไม่ถูกส่งโดยอัตโนมัติ",
     err2:
-      " เราจะเห็นบันทึกก็ต่อเมื่อคุณคัดลอกจากด้านล่างไปโพสต์ในชุมชนเท่านั้น บันทึกมีข้อความข้อผิดพลาดและข้อมูลสำหรับตรวจสอบปัญหา เช่น เวลา ที่อยู่หน้าเว็บ เ⁠บ⁠ร⁠า⁠ว์⁠เ⁠ซ⁠อ⁠ร์ และขนาดหน้าจอ ตรวจสอบเนื้อห⁠า⁠ก่อนแชร์",
+      " (บันทึกการใช้งานจะเก็บประเภทของข้อผิดพลาดและการใช้หน้าจอกับปุ่ม แต่ไม่เก็บข้อความข้อผิดพลาด) เราจะเห็นรายละเอียดนี้ก็ต่อเมื่อคุณคัดลอกจากด้านล่างไปโพสต์ในชุมชนเท่านั้น รายละเอียดนี้มีข้อความข้อผิดพลาดและข้อมูลสำหรับตรวจสอบปัญหา เช่น เวลา ที่อยู่หน้าเว็บ เ⁠บ⁠ร⁠า⁠ว์⁠เ⁠ซ⁠อ⁠ร์ และขนาดหน้าจอ ตรวจสอบเนื้อห⁠า⁠ก่อนแชร์",
     errLoggedLabel: "ข้อผิดพลาดที่บันทึกไว้",
     errCount: (n: number) => `${n.toLocaleString("th-TH-u-ca-gregory-nu-latn")}`,
     errCopied: "คัดลอกแล้ว",
@@ -3963,7 +3964,7 @@ const M = {
     reviewTerm: "Повторення",
     reviewBefore:
       "Кнопка «Повторити завдання з помилками» повертає роздачі з найбільшою втратою EV. За замовчуванням історія зберігається ",
-    reviewBold: "лише на цьому пристрої",
+    reviewBold: "на цьому пристрої",
     reviewAfter:
       ". Увійди в обліковий запис HoldemMaster, щоб зберігати її в ньому й продовжувати на інших пристроях. Частина матеріалів і збереження понад 10 діапазонів або 10 наборів розмірів ставок доступні після входу; ознайомчі приклади відкриті й без нього",
     filterTerm: "Фільтри",
@@ -3972,7 +3973,7 @@ const M = {
 
     myspotTerm: "Мої споти",
     myspotDef: "Після власного розрахунку натисни «Тренувати цей спот» на екрані результатів. З цього споту буде створено завдання, які можна одразу розв’язувати у вкладці тренажера «Мої споти». Критерії оцінювання такі самі, як у навчальних спотах.",
-    myspotHint: "Завдання й історія зберігаються лише на цьому пристрої: 20 останніх спотів, до 500 спроб на спот. Вони не зберігаються в обліковому записі, тож продовжити на іншому пристрої не вийде. Повторне збереження того самого споту очищує його попередню історію. Завдання з результатів із зафіксованою стратегією мають позначку «Припущення: частину стратегії зафіксовано».",
+    myspotHint: "Завдання й історія зберігаються на цьому пристрої: 20 останніх спотів, до 500 спроб на спот. Вони не зберігаються в обліковому записі, тож продовжити на іншому пристрої не вийде. Повторне збереження того самого споту очищує його попередню історію. Завдання з результатів із зафіксованою стратегією мають позначку «Припущення: частину стратегії зафіксовано».",
 
     installTitle: "Додай на початковий екран і навчайся офлайн",
     install1:
@@ -4043,9 +4044,9 @@ const M = {
 
     errTitle: "Щось працює не так?",
     err1: "Якщо екран відображається неправильно або розрахунок зависає, деталі помилки автоматично записуються на цьому пристрої. ",
-    errBold: "Журнали не надсилаються з пристрою",
+    errBold: "Деталі помилки ніколи не надсилаються автоматично",
     err2:
-      " — ми побачимо їх, лише якщо ти скопіюєш їх нижче й опублікуєш у спільноті. Вони містять повідомлення про помилку й діагностичні відомості: час, адресу сторінки, браузер і розмір екрана. Перевір вміст перед публікацією.",
+      " (у записах про використання лишаються тип помилки та дії з екранами й кнопками, а не текст помилки) — ми побачимо їх, лише якщо ти скопіюєш їх нижче й опублікуєш у спільноті. Вони містять повідомлення про помилку й діагностичні відомості: час, адресу сторінки, браузер і розмір екрана. Перевір вміст перед публікацією.",
     errLoggedLabel: "Записані помилки",
     errCount: (n: number) => `${ukNumberText(n, 0)}`,
     errCopied: "Скопійовано",
@@ -4083,6 +4084,7 @@ export default defineComponent({
 
     const errorsCopied = ref(false);
     const copyErrors = async () => {
+      logErrorListAction("copy", errorState.count);
       try {
         await navigator.clipboard.writeText(errorReportText());
         errorsCopied.value = true;
@@ -4133,7 +4135,7 @@ export default defineComponent({
       errorState,
       errorsCopied,
       copyErrors,
-      clearErrors,
+      clearErrors: () => { logErrorListAction("clear", errorState.count); clearErrors(); },
       L,
     };
   },

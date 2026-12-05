@@ -115,7 +115,7 @@ import { customTrainerState, customLossLimits, classifyCustomTrainerAnswer, make
 import type { CustomTrainerBank, CustomTrainerQuestion, CustomTrainerAttempt } from "../custom-trainer";
 import { listCustomTrainerBanks, deleteCustomTrainerBank, getCustomTrainerAttempts, addCustomTrainerAttempt } from "../custom-trainer-db";
 import { evaluateTrainerAction, trainerActionLabel, trainerCardPair } from "../trainer";
-import { trackSubFeatureOpen, trackTrainerAnswer } from "../usage-analytics";
+import { logMySpotAction, logMySpotAnswer, trackSubFeatureOpen, trackTrainerAnswer } from "../usage-analytics";
 import type { TrainerEvaluation } from "../trainer";
 import { M, ruChipLabel, plChipLabel, ukChipLabel } from "../custom-trainer-labels";
 import { classifyRngAnswer, nextRngMode, readRngMode, rngAction, rngBands, rollRng, trainerRngEnabled } from "../trainer-rng";
@@ -145,6 +145,7 @@ export default defineComponent({
     const error = ref("");
     const reviewMode = ref(false);
     let reviewIndex = 0;
+    let shownAt = performance.now(); // 이용 기록 — 문제가 뜬 뒤 답까지 ms
     let alive = true;
     let selectionVersion = 0;
     const unit = computed(() => bank.value?.unitScale === 10 ? "bb" : L.value.chips);
@@ -305,6 +306,7 @@ export default defineComponent({
       if (!bank.value || saving.value) return;
       const previousId = question.value?.id;
       evaluation.value = null;
+      shownAt = performance.now();
       rngRoll.value = rollRng();
       if (reviewMode.value && reviewAttempts.value.length) {
         const attempt = reviewAttempts.value[reviewIndex++ % reviewAttempts.value.length];
@@ -356,6 +358,30 @@ export default defineComponent({
       const result = evaluateTrainerAction(current, selectedAction);
       evaluation.value = result;
       trackTrainerAnswer(verdictKind.value === "best" ? "best" : verdictKind.value === "good" ? "good" : "miss", "my_spots");
+      const answeredMs = performance.now() - shownAt;
+      logMySpotAnswer(() => {
+        const spot = current.node.selectedSpot;
+        const rng = rngResult.value;
+        return {
+          id: selected.id,
+          board: current.node.currentBoard,
+          handPair: current.handPair,
+          player: spot.player,
+          path: current.node.path,
+          pot: spot.pot,
+          stack: spot.stack,
+          unit: selected.unitScale,
+          actions: result.actions.map(a => ({ name: spot.actions[a.index]?.name ?? "", amount: spot.actions[a.index]?.amount ?? "", f: a.frequency, ev: a.evBb })),
+          pick: selectedAction,
+          best: result.bestAction,
+          lossBb: result.evLossBb,
+          grade: verdictKind.value,
+          reference: answer.value.reference === true,
+          rng: rng ? { mode: rngMode.value, roll: rngRoll.value, rolled: rng.rolledAction, verdict: rng.verdict } : null,
+          ms: answeredMs,
+          review: reviewMode.value,
+        };
+      });
       saving.value = true;
       error.value = "";
       try {
@@ -376,6 +402,7 @@ export default defineComponent({
     };
     const toggleReview = () => {
       reviewMode.value = !reviewMode.value;
+      if (bank.value) logMySpotAction(reviewMode.value ? "review_on" : "review_off", bank.value.id);
       reviewIndex = 0;
       nextQuestion();
     };
@@ -385,6 +412,7 @@ export default defineComponent({
       saving.value = true;
       try {
         await deleteCustomTrainerBank(selected.id);
+        logMySpotAction("delete", selected.id);
         if (!alive) return;
         banks.value = banks.value.filter(item => item.id !== selected.id);
         customTrainerState.selectedBankId = banks.value[0]?.id ?? null;

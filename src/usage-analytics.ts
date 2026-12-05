@@ -994,3 +994,147 @@ export const trackDailyBoard = (date: string, signedIn: boolean) => {
     // 수집 실패는 앱과 무관하다
   }
 };
+
+/*
+ * ── 3회차(회신_MB-661 §3 ⑥ 내 스팟) — 만든 스팟 · 푼 답 · 레인지·설정 저장/불러오기 ──
+ * 스팟 id(`custom:` + 설정 해시 12자)로 만들기 줄과 답 줄을 잇는다. 저장 이름·자유 입력은 넣지 않는다.
+ */
+const SPOT_ID = /^custom:[0-9a-f]{12}$/;
+export type MySpotMade = {
+  source: "result" | "review" | "study";
+  id: string;
+  board: number[];
+  pot: number;
+  stack: number;
+  unitScale: number;
+  locks: number;
+  nodes: number;
+  targetPct: number;
+  achievedPct: number;
+  street?: string;
+  replaced: boolean;
+};
+/** 내 스팟을 저장했다(같은 스팟을 다시 저장하면 replaced) */
+export const logMySpotMake = (made: MySpotMade) => {
+  try {
+    const flop = made.board.slice(0, 3);
+    logRow(
+      "calc",
+      "myspot_make",
+      {
+        source: fixed(made.source),
+        spot: SPOT_ID.test(made.id) ? made.id : "other",
+        board: made.board,
+        pot: round(made.pot, 3),
+        stack: round(made.stack, 3),
+        unit: round(made.unitScale, 3),
+        locks: made.locks,
+        nodes: made.nodes,
+        target_pct: round(made.targetPct, 3),
+        achieved_pct: round(made.achievedPct, 3),
+        street: made.street === undefined ? undefined : fixed(made.street),
+        replaced: made.replaced === true,
+      },
+      boardKey(flop),
+      undefined,
+      "my_spot"
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+export type MySpotAnswerRead = () => {
+  id: string;
+  board: number[];
+  handPair: number;
+  player: string;
+  path: number[];
+  pot?: number;
+  stack?: number;
+  unit: number;
+  actions: { name: string; amount: string; f: number; ev: number }[];
+  pick: number;
+  best: number;
+  lossBb: number;
+  grade: string;
+  reference: boolean;
+  rng: { mode: string; roll: number; rolled: number; verdict: string } | null;
+  ms: number;
+  review: boolean;
+};
+/** 내 스팟 연습 답 — 기본 트레이너 answer 줄과 같은 꼴(screen = my_spot) */
+export const logMySpotAnswer = (read: MySpotAnswerRead) => {
+  try {
+    const r = read();
+    const flop = r.board.slice(0, 3);
+    logRow(
+      "trainer",
+      "answer",
+      {
+        spot: SPOT_ID.test(r.id) ? r.id : "other",
+        flop,
+        turn_card: r.board.length > 3 ? r.board.slice(3) : undefined,
+        hand_pair: r.handPair,
+        player: fixed(r.player),
+        path: r.path.filter((x) => Number.isInteger(x)).join(".").slice(0, 200),
+        pot: round(r.pot, 3),
+        stack: round(r.stack, 3),
+        unit: round(r.unit, 3),
+        actions: r.actions.slice(0, 12).map((a) => ({
+          name: fixed(a.name),
+          amount: fixed(a.amount),
+          f: round(a.f, 4),
+          ev: round(a.ev, 3),
+        })),
+        pick: r.pick,
+        best: r.best,
+        loss_bb: round(r.lossBb, 3),
+        grade: fixed(r.grade),
+        reference: r.reference === true,
+        rng: r.rng
+          ? { mode: fixed(r.rng.mode), roll: round(r.rng.roll, 0), rolled: r.rng.rolled, verdict: fixed(r.rng.verdict) }
+          : null,
+        ms: Math.max(0, Math.round(r.ms)),
+        review_mode: r.review === true,
+      },
+      boardKey(flop),
+      undefined,
+      "my_spot"
+    );
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 내 스팟을 지웠다 · 복습 모드를 켜고 껐다 */
+export const logMySpotAction = (action: "delete" | "review_on" | "review_off", id: string) => {
+  try {
+    logRow("flow", "myspot_action", { action, spot: SPOT_ID.test(id) ? id : "other" }, undefined, undefined, "my_spot");
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 레인지·벳 설정을 저장하거나 불러왔다 — 종류·덮어쓰기·폴더 안 여부만(이름은 안 넣는다) */
+export const logSavedItem = (name: "item_save" | "item_load", kind: "range" | "config", detail: { inFolder: boolean; overwrite?: boolean }) => {
+  try {
+    logRow("flow", name, { kind, in_folder: detail.inFolder === true, overwrite: detail.overwrite === undefined ? undefined : detail.overwrite === true });
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 오류 안내 창 — 떴다(shown) · 복사 · 다시 계산 · 닫기. kind = memory(메모리 부족) · solver(잡은 계산 오류) · app(그 밖) · 오류 문장은 안 넣는다 */
+export const logErrorToast = (action: "shown" | "copy" | "retry" | "close", kind: "memory" | "solver" | "app", retry: boolean) => {
+  try {
+    if (action === "shown" && errorCount >= ERROR_CAP) return;
+    logRow("flow", "error_toast", { action, type: kind, retry: retry === true, view: lastView });
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};
+/** 사용법 «기록된 오류»에서 복사·지우기를 눌렀다 */
+export const logErrorListAction = (action: "copy" | "clear", count: number) => {
+  try {
+    logRow("flow", "error_list", { action, n: Math.max(0, Math.min(999, Math.round(count))) });
+  } catch {
+    // 수집 실패는 앱과 무관하다
+  }
+};

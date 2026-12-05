@@ -496,7 +496,7 @@
 </template>
 
 <script lang="ts">
-import { trackSave } from "../usage-analytics";
+import { logSavedItem, trackSave } from "../usage-analytics";
 import { computed, defineComponent, nextTick, ref } from "vue";
 import * as Db from "../db";
 import { i18n, pick, autoIso } from "../i18n";
@@ -1220,6 +1220,7 @@ export default defineComponent({
       if (!selectedItem.value) return;
       if (selectedItem.value.item.isGroup === false) {
         context.emit("load-item", selectedItem.value.item.value);
+        logSavedItem("item_load", saveKind(), { inFolder: selectedItem.value.item.path.length > 1 });
       }
       selectedValue.value = false;
     };
@@ -1250,7 +1251,10 @@ export default defineComponent({
             props.storeName,
             itemToDbItem(selectedItem.value.item)
           ));
-          if (!errorOccured.value) trackSave(saveKind());
+          if (!errorOccured.value) {
+            trackSave(saveKind());
+            logSavedItem("item_save", saveKind(), { inFolder: selectedItem.value.item.path.length > 1, overwrite: true });
+          }
           notify({
             type: "overwriteItem",
             path: [...selectedItem.value.item.path],
@@ -1437,7 +1441,10 @@ export default defineComponent({
               props.storeName,
               itemToDbItem(item)
             ));
-            if (!errorOccured.value) trackSave(saveKind());
+            if (!errorOccured.value) {
+              trackSave(saveKind());
+              logSavedItem("item_save", saveKind(), { inFolder: item.path.length > 1, overwrite: false });
+            }
             notify({
               type: "addItem",
               path: [...item.path],

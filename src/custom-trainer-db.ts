@@ -3,6 +3,7 @@ import type { CustomTrainerAttempt, CustomTrainerBank } from "./custom-trainer";
 import { isCustomTrainerBank, restoreCustomTrainerQuestion } from "./custom-trainer";
 import { evaluateTrainerAction } from "./trainer";
 import { accountScopedDbName, isLocalDataOpen } from "./db";
+import { logMySpotMake } from "./usage-analytics";
 
 export const CUSTOM_TRAINER_BANK_LIMIT = 20;
 export const CUSTOM_TRAINER_ATTEMPT_LIMIT = 500;
@@ -41,7 +42,9 @@ export async function saveCustomTrainerBank(bank: CustomTrainerBank) {
   if (!isCustomTrainerBank(saved)) {
     throw new Error("CUSTOM_TRAINER_INVALID_BANK");
   }
+  let replaced = false;
   await db.transaction("rw", db.customTrainerBanks, db.customTrainerAttempts, async () => {
+    replaced = (await db.customTrainerBanks.get(saved.id)) !== undefined;
     // A recalculation may change EV despite identical tree/lock identity.
     // Remove older answers with the overwritten snapshot, keeping review honest.
     await db.customTrainerAttempts.where("presetId").equals(saved.id).delete();
@@ -52,6 +55,20 @@ export async function saveCustomTrainerBank(bank: CustomTrainerBank) {
       await db.customTrainerBanks.bulkDelete(excess);
       await db.customTrainerAttempts.where("presetId").anyOf(excess).delete();
     }
+  });
+  logMySpotMake({
+    source: saved.origin?.study ? "study" : saved.origin?.kind === "review" ? "review" : "result",
+    id: saved.id,
+    board: saved.board,
+    pot: saved.startingPot,
+    stack: saved.effectiveStack,
+    unitScale: saved.unitScale,
+    locks: saved.lockCount,
+    nodes: saved.nodes.length,
+    targetPct: saved.targetExploitabilityPct,
+    achievedPct: saved.achievedExploitabilityPct,
+    street: saved.origin?.street,
+    replaced,
   });
 }
 
