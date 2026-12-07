@@ -1880,7 +1880,7 @@ type TreeStatusState =
   | { type: "built"; threads: number };
 
 export default defineComponent({
-  emits: ["board-required"],
+  emits: ["board-required", "tree-required", "range-required"],
   components: {
     Tippy,
     QuestionMarkCircleIcon,
@@ -2132,9 +2132,20 @@ export default defineComponent({
 
       const configError = checkConfig(config);
       if (configError !== null) {
-        trackInputError(configErrorField(config));
+        const field = configErrorField(config);
+        trackInputError(field);
         treeStatusState.value = { type: "error", message: configError };
         if (config.board.length < 3) emit("board-required", configError);
+        // 팟·스택·레이크·벳 크기 오류는 트리 설정 화면이 칸마다 빨간 안내를 이미 띄운다 — 그리로 보낸다(정기검수 1칸 12-07)
+        else if (["pot_stack", "rake", "bet_size", "threshold"].includes(field)) emit("tree-required");
+        return false;
+      }
+
+      // 빈 레인지는 엔진이 영어 문구(«OOP range is empty»)로 막는다 — 새 문구 대신 그 레인지 화면으로 보낸다(정기검수 1칸 12-07)
+      const emptyPlayer = [0, 1].find((p) => !config.rangeRaw[p].some((w) => w > 0));
+      if (emptyPlayer !== undefined) {
+        trackInputError("tree_build"); // 고치기 전과 같은 이름(엔진이 막던 자리)
+        emit("range-required", emptyPlayer);
         return false;
       }
 

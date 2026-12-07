@@ -67,7 +67,7 @@
           <TreeConfig />
         </div>
         <div v-show="store.sideView === 'run-solver'">
-          <RunSolver @board-required="showBoardError" />
+          <RunSolver @board-required="showBoardError" @tree-required="store.sideView = 'tree-config'" @range-required="store.sideView = $event === 0 ? 'oop-range' : 'ip-range'" />
         </div>
       </div>
     </div>
