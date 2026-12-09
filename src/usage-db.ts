@@ -11,10 +11,12 @@
  */
 import { i18n } from "./i18n";
 import { getAccessToken, hasStoredSession, isClientLoaded } from "./account";
+import { MAIN_SITE_CONFIG } from "./main-site";
 
 declare const __SUPABASE_URL__: string;
 declare const __SUPABASE_ANON_KEY__: string;
 
+// 다른 판 빌드는 읽는 순간 이 값을 자기 주소로 바꾼다 → 판마다 자기 주소에서만 보낸다
 const LIVE_HOST = "solver.holdemmaster.com";
 const DEVICE_KEY = "usage.device";
 const PENDING_KEY = "usage.pending";
@@ -242,7 +244,9 @@ const screenKey = () => {
  * 본체(www.holdemmaster.com)는 referrer를 «출처만» 넘기는 정책이라 보통 경로가 안 보인다 → main_site.
  * 경로가 보일 때만 blog · solver_landing · tool로 나눈다. 경로 원문은 저장하지 않는다.
  */
-const MAIN_SITE_HOST = /(^|\.)holdemmaster\.com$/;
+// 본체(소개 사이트) 호스트 — 판마다 main-site 설정에서 온다(다른 판 번들에 본체 이름을 안 남긴다)
+const MAIN_SITE_BASE = new URL(MAIN_SITE_CONFIG.origin).hostname.replace(/^www\./, "");
+const isMainSiteHost = (host: string) => host === MAIN_SITE_BASE || host.endsWith(`.${MAIN_SITE_BASE}`);
 /**
  * 링크에 붙인 출처 꼬리표 ?from=<값>(본체 MB-593) — 허용 목록만 · 목록 밖은 tagged_other(원문은 버린다).
  * 앱이 주소를 정리하기 전에 읽어 둔다. 메신저·유튜브처럼 referrer가 지워지는 길을 direct와 구분하려는 것.
@@ -267,7 +271,7 @@ const entryFromKey = () => {
   if (fromTag) return `entry_from:${fromTag}`;
   if (params.has("spot") || params.get("daily") === "1") return "entry_from:shared";
   if (!refHost) return "entry_from:direct";
-  if (!MAIN_SITE_HOST.test(refHost)) return "entry_from:external";
+  if (!isMainSiteHost(refHost)) return "entry_from:external";
   const segments = new URL(document.referrer).pathname.split("/").filter(Boolean);
   if (!segments.length) return "entry_from:main_site";
   if (segments.includes("blog")) return "entry_from:blog";
@@ -276,6 +280,8 @@ const entryFromKey = () => {
 };
 const visitKeys = () => {
   const counts: Record<string, number> = {};
+  // 같은 테이블을 쓰는 다른 판의 행 구분(사장님 12-09) — 판 설정 값 · 기본판은 ""
+  if (MAIN_SITE_CONFIG.usageSiteKey) counts[MAIN_SITE_CONFIG.usageSiteKey] = 1;
   for (const make of [memoryKey, coresKey, threadsKey, browserKey, screenKey, entryFromKey]) {
     const key = safeKey(make);
     if (key && KEY_FORMAT.test(key)) counts[key] = 1;

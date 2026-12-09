@@ -30,4 +30,6 @@ export type MainSite = {
   utmSource: string;
   /** 개인정보처리방침 주소 — 빈 값이면 링크를 숨긴다(MB-608) */
   privacyUrl: string;
+  /** 이용 기록 일별 줄에 방문마다 붙이는 판 표시 열쇠(같은 테이블을 쓰는 다른 판 구분) · "" = 안 붙임 */
+  usageSiteKey: string;
 };
