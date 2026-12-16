@@ -92,7 +92,7 @@
                   </div>
                 </template>
                 <div v-else class="feedback-posting-as">
-                  <span>{{ L.postingAs(nickname) }}</span>
+                  <span data-clarity-mask="true">{{ L.postingAs(nickname) }}</span>
                   <button type="button" data-feedback-nickname-change class="feedback-text-button" :disabled="busy" @click="editNickname">{{ L.change }}</button>
                 </div>
               </div>

@@ -11,6 +11,7 @@
 import { inject, track } from "@vercel/analytics";
 import { i18n } from "./i18n";
 import { countUsage, setExitKey, setupUsageDb } from "./usage-db";
+import { setupSessionReplay } from "./session-replay";
 import { boardKey, cardsCode, holdEvent, logEvent, LogKind, noteRange, pairCode, releaseHeld, setupUsageLog } from "./usage-log";
 
 export type UsageFeature =
@@ -228,6 +229,7 @@ export const setupAnalytics = () => {
     // 수집 실패는 앱과 무관하다
   }
   setupUsageLog();
+  setupSessionReplay();
   setExitKey(() => `exit:${lastView}`);
   try {
     // 스크립트 오류만 센다(메시지는 안 보낸다) — 이미지·스크립트 로딩 실패는 error 객체가 없어 빠진다

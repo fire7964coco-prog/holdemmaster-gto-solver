@@ -17,7 +17,7 @@ declare const __SUPABASE_URL__: string;
 declare const __SUPABASE_ANON_KEY__: string;
 
 // 다른 판 빌드는 읽는 순간 이 값을 자기 주소로 바꾼다 → 판마다 자기 주소에서만 보낸다
-const LIVE_HOST = "solver.holdemmaster.com";
+export const LIVE_HOST = "solver.holdemmaster.com";
 const DEVICE_KEY = "usage.device";
 const PENDING_KEY = "usage.pending";
 const VISIT_KEY = "usage.visit";

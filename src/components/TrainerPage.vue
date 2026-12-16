@@ -171,7 +171,7 @@
       >
         <template v-if="account">
           <span class="text-neutral-300">
-            {{ L.accountBefore }}<b class="text-emerald-300">{{ autoText(account.nickname) }}</b>{{ L.accountAfter }}
+            {{ L.accountBefore }}<b class="text-emerald-300" data-clarity-mask="true">{{ autoText(account.nickname) }}</b>{{ L.accountAfter }}
           </span>
           <span v-if="syncMessage" class="text-neutral-500">{{ syncMessage }}</span>
           <span class="ms-auto flex items-center gap-3">
@@ -624,7 +624,7 @@
                     <span dir="ltr" class="inline-block w-6 text-end tabular-nums text-neutral-500">
                       {{ plCountText(row.rank) }}
                     </span>
-                    <span class="ms-2">{{ autoText(row.nickname) }}</span>
+                    <span class="ms-2" data-clarity-mask="true">{{ autoText(row.nickname) }}</span>
                     <span dir="ltr" class="ms-2 tabular-nums text-neutral-500">
                       {{ $n(row.lossBb.toFixed(3)) }}bb
                     </span>
