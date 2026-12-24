@@ -1,11 +1,12 @@
 <template>
-  <div class="solver-shell min-w-0" :style="{ height: clientHeight + 'px' }">
+  <div class="solver-shell min-w-0" :style="{ height: clientHeight + 'px', '--update-bar': showUpdate ? '2.75rem' : '0rem' }">
     <NavBar />
+    <UpdateBar v-if="showUpdate" />
 
     <div
       v-show="store.navView === 'solver'"
       class="solver-workspace flex flex-col md:flex-row w-full mx-auto max-w-screen-xl"
-      style="height: calc(100% - 2.5rem)"
+      style="height: calc(100% - 2.5rem - var(--update-bar))"
     >
       <SideBar class="md:h-[calc(100%-2rem)]" />
 
@@ -84,7 +85,7 @@
       tabindex="-1"
       v-show="store.navView === 'results'"
       class="results-workspace overflow-y-auto"
-      style="height: calc(100% - 2.5rem)"
+      style="height: calc(100% - 2.5rem - var(--update-bar))"
     >
       <ResultViewer class="result-workspace-content" />
     </div>
@@ -104,6 +105,8 @@ import { isOldStudyLink, isStudyLoginReturn, receiveStudyHandoff } from "@featur
 import { i18n } from "../i18n";
 
 import NavBar from "./NavBar.vue";
+import UpdateBar from "./UpdateBar.vue";
+import { updateReady } from "../app-update";
 import SideBar from "./SideBar.vue";
 import AboutPage from "./AboutPage.vue";
 import GuidePage from "./GuidePage.vue";
@@ -126,6 +129,7 @@ declare const __F1_TEST_BUILD__: boolean; // F1_FEEDBACK_ONLY
 export default defineComponent({
   components: {
     NavBar,
+    UpdateBar,
     SideBar,
     AboutPage,
     GuidePage,
@@ -540,6 +544,8 @@ export default defineComponent({
       reviewMounted, // R2_REVIEW_ONLY
       header,
       clientHeight,
+      // 계산 중에는 띄우지 않는다 — 새로고침하면 돌던 계산이 사라진다
+      showUpdate: computed(() => updateReady.value && !store.isSolverRunning && !store.isSolverPaused && !store.isFinalizing),
       solverContent,
       resultsContent,
       contentHeading,

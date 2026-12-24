@@ -104,10 +104,12 @@
         <a
           v-if="communityUrl"
           :href="communityUrl"
-          class="flex px-2 md:px-4 h-full items-center font-semibold hover:bg-neutral-700 text-brand text-sm"
+          class="community-link"
           target="_blank"
+          data-testid="community-link"
         >
           {{ communityLabel }}<span class="hidden md:inline">{{ L.communitySuffix }}</span>
+          <ArrowTopRightOnSquareIcon class="w-4 h-4 ms-1 shrink-0" aria-hidden="true" />
         </a>
         <!-- 소스코드 공개(AGPL) 링크는 소개 페이지 하단 크레딧으로 일원화됨 -->
       </div>
@@ -120,6 +122,7 @@ import { computed, defineComponent, onBeforeUnmount, ref } from "vue";
 import { useStore } from "../store";
 
 import { ComputerDesktopIcon, ChartBarIcon } from "@heroicons/vue/24/solid";
+import { ArrowTopRightOnSquareIcon } from "@heroicons/vue/20/solid";
 import { mainSiteUrl } from "../outbound";
 import { BRAND_NAME, IS_SOLO } from "../brand";
 import { MAIN_SITE_CONFIG } from "../main-site";
@@ -299,6 +302,7 @@ export default defineComponent({
   components: {
     ComputerDesktopIcon,
     ChartBarIcon,
+    ArrowTopRightOnSquareIcon,
   },
   setup() {
     // 왼쪽 탭 이름은 nav-labels.ts가 정본 — 계산 완료 뒤 RunSolver의 이동 버튼과 글자가 같아야 한다
@@ -360,6 +364,12 @@ export default defineComponent({
 </script>
 
 <style scoped>
+/* 사이트로 가는 바로가기 — 글자만 있으면 링크인지 몰랐다(12-24). 테두리 버튼 + 바깥으로 나가는 화살표 */
+.community-link {
+  @apply flex items-center h-7 ms-1 px-2 md:px-3 rounded-lg border text-sm font-semibold whitespace-nowrap text-brand hover:bg-brand hover:text-brand-ink;
+  border-color: rgb(var(--c-brand));
+  background: rgb(var(--c-brand) / 0.12);
+}
 /* 전역 select 스타일(어두운 상자 + 테두리)을 네비바용으로 무력화 — 글자만 보이게 */
 .lang-select {
   @apply h-full cursor-pointer text-xs md:text-sm font-semibold;
