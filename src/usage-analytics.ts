@@ -623,13 +623,13 @@ export const trackEarlyResult = () => {
 
 /** 직접 계산 화면에서 «같은 상황이 미리 계산돼 있음» 안내를 눌러 플랍 조회로 갔다(MB-636 ④) */
 /** 미리 계산한 판 안내에서 «플랍 조회 →»를 눌렀다 — custom = 같은 문제 · near = 설정 일부만 다른 비슷한 판 */
-export const trackPrecomputedOpen = (kind: "custom" | "near" = "custom") => {
+export const trackPrecomputedOpen = (kind: "custom" | "near" | "preset" = "custom") => {
   countUsage(`precomputed_open:${kind}`);
   logRow("flow", "precomputed_open", { kind });
 };
 
 /** 그 안내가 화면에 떴다(탭 세션에 종류별 1회) — 뜬 수 대비 누른 수를 보려고 */
-export const trackPrecomputedShown = (kind: "exact" | "near") => {
+export const trackPrecomputedShown = (kind: "exact" | "near" | "preset") => {
   const key = `precomputed_shown:${kind}`;
   if (!underSessionCap(key)) return;
   countUsage(key);

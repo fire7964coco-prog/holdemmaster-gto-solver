@@ -14,15 +14,16 @@
 
   <!-- R2_REVIEW_ONLY_START -->
   <!-- MB-636 ④: 이 문제가 플랍 조회에 이미 풀려 있으면(조건 = precomputed-spot.ts) 기다리기 전에 알린다.
+       교육 예제와 같은 문제면 예제의 «⚡ 결과 바로 보기»로 보낸다(12-24).
        버튼 글자 = 플랍 조회 메뉴 이름 + «→» · 계산이 끝난 뒤에는 숨긴다 -->
   <div
-    v-if="(precomputedSpot || nearPrecomputedSpot) && !store.isSolverFinished"
+    v-if="precomputedKind"
     class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3 px-3 py-2 text-sm text-ink-secondary bg-surface-2 border border-brand/50 rounded-lg"
     data-testid="precomputed-note"
   >
-    <span class="precomputed-note-text">{{ precomputedSpot ? H.precomputed : H.precomputedNear }}</span>
+    <span class="precomputed-note-text">{{ precomputedKind === "near" ? H.precomputedNear : H.precomputed }}</span>
     <button class="button-base button-blue button-primary" data-testid="precomputed-open" @click="openPrecomputed">
-      {{ flopStudyTitle }} →
+      {{ precomputedKind === "preset" ? `⚡ ${presetViewLabel}` : `${flopStudyTitle} →` }}
     </button>
   </div>
   <!-- R2_REVIEW_ONLY_END -->
@@ -229,8 +230,8 @@
       />
     </div>
 
-    <!-- MB-636 ①: 실행 전 예상 시간(solve-time-estimate.ts) — 계산을 시작하면 숨긴다 -->
-    <div v-if="!store.hasSolverRun && estimateText" class="mt-3 text-ink-secondary" data-testid="solve-estimate">
+    <!-- MB-636 ①: 예상 시간(solve-time-estimate.ts) — 계산 중에도 남겨 두고(12-24) 끝나면 숨긴다 -->
+    <div v-if="(!store.hasSolverRun || store.isSolverRunning || store.isSolverPaused) && estimateText" class="mt-3 text-ink-secondary" data-testid="solve-estimate">
       {{ estimateText }}
     </div>
 
@@ -344,6 +345,7 @@ import { BOARD_ASK_LABELS, boardAskOn, openBoardAsk } from "../board-ask";
 import { i18n, pick, localizeNumber, ruPlural, plPlural, ltrIso, autoIso, ukNumberText, ukPlural } from "../i18n";
 import { betErrorText } from "../bet-error-labels";
 import { navResults } from "../nav-labels";
+import { PRESET_VIEW_RESULTS } from "../preset-view-labels"; // R2_REVIEW_ONLY
 import { captureSnapshot, NodeLockError, sameHistory, useNodeLockStore } from "../node-lock";
 import type { NodeLock } from "../node-lock";
 import { nodeLockLabels } from "../node-lock-labels";
@@ -367,7 +369,7 @@ import { detect } from "detect-browser";
 import { uxHintLabels } from "../ux-hint-labels";
 import { estimateSolveMs, isMobileDevice, roundedMinutes } from "../solve-time-estimate";
 import { FEATURE_TRAINER, flopStudyLabels, openStudyApp } from "@features"; // R2_REVIEW_ONLY
-import { knownRangeName, matchNearPrecomputedSpot, matchPrecomputedSpot, precomputedStudySearch, PRECOMPUTED_NEAR_LAUNCHED } from "../precomputed-spot"; // R2_REVIEW_ONLY
+import { knownRangeName, matchNearPrecomputedSpot, matchPrecomputedSpot, matchPreset, precomputedStudySearch, PRECOMPUTED_NEAR_LAUNCHED } from "../precomputed-spot"; // R2_REVIEW_ONLY
 import { trackPrecomputedOpen, trackPrecomputedShown } from "../usage-analytics"; // R2_REVIEW_ONLY
 
 import { Tippy } from "vue-tippy";
@@ -2014,8 +2016,23 @@ export default defineComponent({
       }
     });
 
+    const liveElapsedMs = ref(0);
+    const updateLiveElapsed = () => {
+      liveElapsedMs.value = Math.max(0, elapsedTimeMs.value) + (startTime ? performance.now() - startTime : 0);
+    };
+    let elapsedTimer: number | undefined;
+    watch(() => store.isSolverRunning, (running) => {
+      window.clearInterval(elapsedTimer);
+      updateLiveElapsed();
+      if (running) elapsedTimer = window.setInterval(updateLiveElapsed, 1000);
+    }, { flush: "sync" });
+    onUnmounted(() => window.clearInterval(elapsedTimer));
+
     const timeText = computed(() => {
-      if (elapsedTimeMs.value === -1 || !store.isSolverFinished) {
+      if (store.isSolverRunning || store.isSolverPaused) {
+        // 계산 중에는 1초마다 흐른 시간 — 위 «예상 계산 시간»과 견줘 보라고(12-24)
+        return L.value.timeLine(localizeNumber(String(Math.floor(liveElapsedMs.value / 1000))));
+      } else if (elapsedTimeMs.value === -1 || !store.isSolverFinished) {
         return "";
       } else {
         return L.value.timeLine(localizeNumber((elapsedTimeMs.value / 1000).toFixed(2)));
@@ -2488,6 +2505,9 @@ export default defineComponent({
           trackCalcDone("custom", elapsedTimeMs.value, calcEndDetail());
           calcOpen = false;
         }
+        // 끝까지 돈 계산은 결과 화면으로 바로 간다 — 끝났는데 «결과 →»를 못 보고 나간 사람이 있었다(12-24).
+        // «중지»한 계산과, 기다리는 동안 다른 화면을 보고 있는 사람은 옮기지 않는다.
+        if (!terminateFlag.value && store.navView === "solver" && store.sideView === "run-solver") store.navView = "results";
       } catch (error) {
         if (epoch !== lockStore.epoch) return;
         if (error instanceof NodeLockError) {
@@ -2656,10 +2676,18 @@ export default defineComponent({
     const precomputedSpot = computed(() => (FEATURE_TRAINER && !lockStore.locks.length && !lockStore.appliedLocks.length ? matchPrecomputedSpot(config, store.rangeText) : null)); // R2_REVIEW_ONLY
     // 같은 자리·같은 플랍인데 설정 일부만 다르면 «숫자는 다를 수 있다»와 함께 권한다(2026-11-30 · 출시 스위치) // R2_REVIEW_ONLY
     const nearPrecomputedSpot = computed(() => (FEATURE_TRAINER && PRECOMPUTED_NEAR_LAUNCHED && !lockStore.locks.length && !lockStore.appliedLocks.length ? matchNearPrecomputedSpot(config, store.rangeText) : null)); // R2_REVIEW_ONLY
-    const precomputedKind = computed(() => (store.isSolverFinished ? null : precomputedSpot.value ? "exact" : nearPrecomputedSpot.value ? "near" : null)); // R2_REVIEW_ONLY
+    const precomputedPreset = computed(() => (!lockStore.locks.length && !lockStore.appliedLocks.length ? matchPreset(config, store.rangeText) : null)); // R2_REVIEW_ONLY
+    const presetViewLabel = computed(() => PRESET_VIEW_RESULTS[i18n.locale]); // R2_REVIEW_ONLY
+    const precomputedKind = computed(() => (store.isSolverFinished ? null : precomputedSpot.value ? "exact" : precomputedPreset.value ? "preset" : nearPrecomputedSpot.value ? "near" : null)); // R2_REVIEW_ONLY
     watch(precomputedKind, (kind) => { if (kind) trackPrecomputedShown(kind); }, { immediate: true }); // R2_REVIEW_ONLY
     const flopStudyTitle = computed(() => (FEATURE_TRAINER ? flopStudyLabels(i18n.locale).navTitle : "")); // R2_REVIEW_ONLY
     const openPrecomputed = () => { // R2_REVIEW_ONLY
+      if (precomputedKind.value === "preset" && precomputedPreset.value) { // R2_REVIEW_ONLY
+        trackPrecomputedOpen("preset"); // R2_REVIEW_ONLY
+        store.pendingPresetPreview = precomputedPreset.value.id; // R2_REVIEW_ONLY
+        store.sideView = "presets"; // R2_REVIEW_ONLY
+        return; // R2_REVIEW_ONLY
+      } // R2_REVIEW_ONLY
       const spot = precomputedSpot.value ?? nearPrecomputedSpot.value; // R2_REVIEW_ONLY
       if (!spot) return; // R2_REVIEW_ONLY
       trackPrecomputedOpen(precomputedSpot.value ? "custom" : "near"); // R2_REVIEW_ONLY
@@ -2706,7 +2734,8 @@ export default defineComponent({
       timeText,
       H,
       estimateText,
-      precomputedSpot, // R2_REVIEW_ONLY
+      precomputedKind, // R2_REVIEW_ONLY
+      presetViewLabel, // R2_REVIEW_ONLY
       nearPrecomputedSpot, // R2_REVIEW_ONLY
       flopStudyTitle, // R2_REVIEW_ONLY
       openPrecomputed, // R2_REVIEW_ONLY

@@ -70,7 +70,7 @@
               class="button-base button-green"
               @click="openPreview(p)"
             >
-              ⚡ {{ L.viewResults }}
+              ⚡ {{ viewResultsLabel }}
             </button>
             <button class="button-base button-blue" @click="load(p)">
               {{ L.solveYourself }}
@@ -107,6 +107,7 @@ import { trackOutbound } from "../outbound";
 import { notePresetOpened } from "../pwa";
 import { i18n } from "../i18n";
 import { uxHintLabels } from "../ux-hint-labels";
+import { PRESET_VIEW_RESULTS } from "../preset-view-labels";
 import { trackPresetLeave, trackPresetOpen } from "../usage-analytics";
 
 import { InformationCircleIcon } from "@heroicons/vue/20/solid";
@@ -122,7 +123,6 @@ const M = {
     pot: "팟",
     stack: "스택",
     articleLink: "해설 보기",
-    viewResults: "결과 바로 보기",
     solveYourself: "직접 계산",
     footnote:
       "레인지는 100bb 온라인 표준의 근사치입니다. 불러온 뒤 자유롭게 수정해서 비교해보는 것도 좋은 공부예요.",
@@ -136,7 +136,6 @@ const M = {
     pot: "Pot",
     stack: "Stack",
     articleLink: "विश्लेषण पढ़ें",
-    viewResults: "परिणाम देखें",
     solveYourself: "खुद गणना करें",
     footnote: "ये ranges मानक 100bb ऑनलाइन खेल के करीब रखी गई हैं। कोई स्पॉट लोड करें, ranges बदलें और परिणामों की तुलना करके सीखें।",
   },
@@ -149,7 +148,6 @@ const M = {
     pot: "Pot",
     stack: "Stack",
     articleLink: "Analizi oku",
-    viewResults: "Sonuçları gör",
     solveYourself: "Kendin hesapla",
     footnote:
       "Range'ler 100bb online oyun standardına yakın tutuldu. Bir spot yükle, range'leri değiştir ve sonuçları karşılaştırarak öğren.",
@@ -164,7 +162,6 @@ const M = {
     pot: "Pot",
     stack: "Stack",
     articleLink: "Đọc bài phân tích",
-    viewResults: "Xem kết quả",
     solveYourself: "Tự giải",
     footnote:
       "Range là bản xấp xỉ lối chơi online 100bb tiêu chuẩn. Tải một spot, chỉnh range rồi so sánh — đây là cách học rất tốt.",
@@ -179,7 +176,6 @@ const M = {
     pot: "Банк",
     stack: "Стек",
     articleLink: "Читать статью",
-    viewResults: "Результаты",
     solveYourself: "Решить самостоятельно",
     footnote:
       "Диапазоны приближены к стандартной онлайн-игре со стеком 100bb. Загрузи спот, измени диапазоны и сравни результаты — отличный способ учиться.",
@@ -194,7 +190,6 @@ const M = {
     pot: "Pot",
     stack: "Stack",
     articleLink: "Read article",
-    viewResults: "View results",
     solveYourself: "Solve it yourself",
     footnote:
       "Ranges are approximations of standard 100bb online play. Load a spot, tweak the ranges, and compare — a great way to study.",
@@ -208,7 +203,6 @@ const M = {
     pot: "ポット",
     stack: "スタック",
     articleLink: "解説を見る",
-    viewResults: "結果をすぐ見る",
     solveYourself: "自分で計算",
     footnote:
       "レンジは100bbオンライン標準の近似値です。読み込んだ後、自由に調整して比較してみるのも良い勉強になります。",
@@ -223,7 +217,6 @@ const M = {
     pot: "Bote",
     stack: "Stack",
     articleLink: "Leer análisis",
-    viewResults: "Ver resultados",
     solveYourself: "Resolver tú mismo",
     footnote:
       "Los rangos son aproximaciones del estándar online de 100bb. Carga un spot, ajusta los rangos y compara — una gran forma de estudiar.",
@@ -238,7 +231,6 @@ const M = {
     pot: "Pote",
     stack: "Stack",
     articleLink: "Ler a análise",
-    viewResults: "Ver resultados",
     solveYourself: "Resolver você mesmo",
     footnote:
       "Os ranges são aproximações do padrão online de 100bb. Carregue um spot, ajuste os ranges e compare — é um ótimo jeito de estudar.",
@@ -252,7 +244,6 @@ const M = {
     pot: "Pot",
     stack: "Stack",
     articleLink: "Analyse lesen",
-    viewResults: "Ergebnisse ansehen",
     solveYourself: "Selbst berechnen",
     // 「100bb」는 앱이 코드로 찍는 단위 표기(formatAmount)와 맞춘 것 — 화면 안 일관성 우선
     footnote:
@@ -273,7 +264,6 @@ const M = {
     //   본체 /zh/blog는 있지만 GTO 13편의 중국어판이 아직 없다(2026-08-21 실측 404).
     //   중국어판 글이 생기면 그때 articleUrl에 zh 분기를 더하면 이 문구가 살아난다
     articleLink: "查看解说",
-    viewResults: "直接看结果",
     solveYourself: "自己计算",
     // 「100bb」는 앱이 코드로 찍는 단위 표기(formatAmount)와 맞춘 것 — 브리프 §3의 「100BB」
     // 대문자 권고보다 «화면 안 일관성»을 택했다 (독일어에서 내린 판단과 같다)
@@ -294,7 +284,6 @@ const M = {
     // ⚠ 해설 링크는 지금 한국어에서만 뜬다(articleUrl이 ko 외에는 ""를 돌려준다).
     //   본체 /zh-hant/blog는 200이지만 GTO 13편의 번체판은 없다(a-high-board-cbet = 404, 2026-08-22 실측)
     articleLink: "查看解說",
-    viewResults: "直接看結果",
     solveYourself: "自己計算",
     // 「100bb」는 앱이 코드로 찍는 단위 표기(formatAmount)와 맞춘 것 — «화면 안 일관성» 우선
     footnote:
@@ -312,7 +301,6 @@ const M = {
     stack: "Stack",
     // ⚠ 해설 링크는 지금 한국어에서만 뜬다 (/fr/blog의 GTO 13편 없음 — 2026-08-24 실측 404)
     articleLink: "Lire l'article",
-    viewResults: "Voir les résultats",
     solveYourself: "Calculer toi-même",
     // 「100bb」는 앱이 코드로 찍는 단위 표기(formatAmount)와 맞춘 것 — «화면 안 일관성» 우선
     footnote:
@@ -330,7 +318,6 @@ const M = {
     stack: "Stack",
     // ⚠ 해설 링크는 지금 한국어에서만 뜬다 (/id/blog/a-high-board-cbet — 2026-09-02 실측 404)
     articleLink: "Baca artikel",
-    viewResults: "Lihat hasil",
     solveYourself: "Hitung sendiri",
     // 「100bb」는 앱이 코드로 찍는 단위 표기(formatAmount)와 맞춘 것 — «화면 안 일관성» 우선
     footnote:
@@ -348,7 +335,6 @@ const M = {
     stack: "Stack",
     // ⚠ 해설 링크는 지금 한국어에서만 뜬다 (본체에 /ms/blog 개별 해설 글이 없다 — 2026-09-03 실측)
     articleLink: "Baca artikel",
-    viewResults: "Lihat hasil",
     solveYourself: "Kira sendiri",
     // 「100bb」는 앱이 코드로 찍는 단위 표기(formatAmount)와 맞춘 것 — «화면 안 일관성» 우선
     footnote:
@@ -364,7 +350,6 @@ const M = {
     pot: "البوت",
     stack: "الستاك",
     articleLink: "اقرأ المقالة",
-    viewResults: "النتائج",
     solveYourself: "حلّها بنفسك",
     footnote:
       "النطاقات قريبة من اللعب الأونلاين المعتاد بستاك 100bb. حمّل الموقف وغيّر النطاقات وقارن النتائج — طريقة ممتازة للتعلّم.",
@@ -379,7 +364,6 @@ const M = {
     pot: "Piatto",
     stack: "Stack",
     articleLink: "Leggi l’articolo",
-    viewResults: "Mostra risultati",
     solveYourself: "Calcola tu",
     footnote:
       "I range approssimano il gioco online standard a 100bb. Carica uno spot, modifica i range e confronta i risultati: è un ottimo modo per studiare.",
@@ -392,7 +376,6 @@ const M = {
     pot: "Pula",
     stack: "Stack",
     articleLink: "Przeczytaj artykuł",
-    viewResults: "Pokaż wyniki",
     solveYourself: "Oblicz samodzielnie",
     footnote: "Zakresy przybliżają standardową grę online przy stackach 100bb. Wczytaj spot, zmień zakresy i porównaj wyniki — to dobry sposób na naukę.",
   },
@@ -407,7 +390,6 @@ const M = {
     pot: "พอต",
     stack: "Stack",
     articleLink: "อ่านบทความ",
-    viewResults: "ดูผลลัพธ์",
     solveYourself: "คำนวณด้วยตัวเอง",
     footnote:
       "เรนจ์เป็นค่าประมาณจากการเล่นอ⁠อ⁠น⁠ไ⁠ล⁠น์มาตรฐานที่ 100bb ลองเปิดสถานการณ์ ปรับเรนจ์ แล้วเปรียบเทียบผลเพื่อศึกษา",
@@ -422,7 +404,6 @@ const M = {
     pot: "Банк",
     stack: "Стек",
     articleLink: "Прочитати статтю",
-    viewResults: "Переглянути результати",
     solveYourself: "Обчислити цей спот самостійно",
     footnote:
       "Діапазони наближено відтворюють стандартну онлайн-гру зі стеком 100bb. Завантаж спот, зміни діапазони й порівняй результати — так зручно навчатися.",
@@ -546,6 +527,7 @@ export default defineComponent({
 
     return {
       glossary: computed(() => uxHintLabels(i18n.locale).glossary),
+      viewResultsLabel: computed(() => PRESET_VIEW_RESULTS[i18n.locale]),
       grouped,
       boardCards,
       load,

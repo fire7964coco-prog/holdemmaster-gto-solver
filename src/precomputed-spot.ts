@@ -12,7 +12,8 @@
 import { RangeManager } from "../pkg/range/range";
 import { SRP_SPOTS, SPOT_BET_SIZES, SrpSpot } from "./preflop-spots";
 import { buildFlopStudyLink } from "./flop-study-model";
-import { PRESETS } from "./presets";
+import { PRESETS, Preset } from "./presets";
+import { parseCardString } from "./utils";
 
 /** «비슷한 판» 안내(matchNearPrecomputedSpot) 출시 스위치 — 20언어 문구 검수장 판정 뒤 켠다 */
 export const PRECOMPUTED_NEAR_LAUNCHED = true;
@@ -105,6 +106,40 @@ export const matchPrecomputedSpot = (config: PrecomputedConfig, rangeText: reado
  */
 export const matchNearPrecomputedSpot = (config: PrecomputedConfig, rangeText: readonly [string, string] | string[]): SrpSpot | null =>
   matchPrecomputedSpot(config, rangeText) ? null : sameSpot(config, rangeText);
+
+/*
+ * 교육 예제와 같은 문제면 그 예제 (2026-12-24) — 예제 결과는 «결과 바로 보기»로 기다림 없이 볼 수 있는데
+ * 녹화에서 같은 판을 직접 계산하다 중간에 멈추는 사람이 많았다. 조건 = PresetsPage load()가 넣는 값 그대로 + 올인 기준 기본값.
+ */
+let presetRanges: Map<string, [string, string]> | null = null;
+export const matchPreset = (config: PrecomputedConfig, rangeText: readonly [string, string] | string[]): Preset | null => {
+  if (config.board.length !== 3 || !rangeText[0] || !rangeText[1]) return null;
+  if (config.rakePercent !== 0 || config.rakeCap !== 0 || config.donkOption) return null;
+  if (config.addedLines !== "" || config.removedLines !== "") return null;
+  if (config.addAllInThreshold !== 150 || config.forceAllInThreshold !== 20 || config.mergingThreshold !== 10) return null;
+  if (!presetRanges) {
+    presetRanges = new Map();
+    const manager = RangeManager.new();
+    const norm = (text: string) => (manager.from_string(text) ? null : manager.to_string());
+    for (const preset of PRESETS) {
+      const oop = norm(preset.oopRange);
+      const ip = norm(preset.ipRange);
+      if (oop !== null && ip !== null) presetRanges.set(preset.id, [oop, ip]);
+    }
+    manager.free?.();
+  }
+  const compact = (value: string) => value.split(",").map((v) => v.trim()).filter(Boolean).join(",");
+  const boardKey = (cards: readonly (number | null)[]) => [...cards].sort((a, b) => Number(a) - Number(b)).join(",");
+  const board = boardKey(config.board);
+  return PRESETS.find((preset) => {
+    const ranges = presetRanges!.get(preset.id);
+    return !!ranges && ranges[0] === rangeText[0] && ranges[1] === rangeText[1] &&
+      config.startingPot === preset.startingPot && config.effectiveStack === preset.effectiveStack &&
+      boardKey(preset.board.split(" ").map(parseCardString)) === board &&
+      BET_FIELDS.every((field) => compact(config[field]) ===
+        compact(field.endsWith("Raise") ? preset.raise : field.includes("Flop") ? preset.betFlop : preset.betTurnRiver));
+  }) ?? null;
+};
 
 export const precomputedStudySearch = (spot: SrpSpot, board: readonly number[]) =>
   buildFlopStudyLink({ spot: spot.id, flop: board.slice(0, 3) });
