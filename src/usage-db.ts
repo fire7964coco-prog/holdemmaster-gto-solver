@@ -31,6 +31,15 @@ const MAX_KEYS = 80; // 서버가 한 번에 받는 열쇠 수 — 넘는 것은
 
 type Pending = { visits: number; counts: Record<string, number> };
 
+/** 운영자 브라우저 표시(본체 MB-836 · 본체 lib/no-record.ts가 .holdemmaster.com 쿠키로 켠다) — 있으면 녹화·이용 기록을 모두 안 한다 */
+export const noRecord = () => {
+  try {
+    return /(?:^|; )hm_norec=1(?:;|$)/.test(document.cookie);
+  } catch {
+    return false;
+  }
+};
+
 let enabledCache: boolean | null = null;
 /** 운영 주소에서만 · 자동화 브라우저 제외 — usage-log.ts(자세한 기록)도 같은 조건을 쓴다 */
 export const enabled = () => {
@@ -38,6 +47,7 @@ export const enabled = () => {
   try {
     const forced = sessionStorage.getItem(FORCE_KEY) === "1";
     enabledCache =
+      !noRecord() &&
       Boolean(__SUPABASE_URL__ && __SUPABASE_ANON_KEY__) &&
       (forced || (location.hostname === LIVE_HOST && !navigator.webdriver));
   } catch {

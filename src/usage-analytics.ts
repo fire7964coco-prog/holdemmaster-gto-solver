@@ -10,7 +10,7 @@
  */
 import { inject, track } from "@vercel/analytics";
 import { i18n } from "./i18n";
-import { countUsage, setExitKey, setupUsageDb } from "./usage-db";
+import { countUsage, noRecord, setExitKey, setupUsageDb } from "./usage-db";
 import { setupSessionReplay } from "./session-replay";
 import { boardKey, cardsCode, holdEvent, logEvent, LogKind, noteRange, pairCode, releaseHeld, setupUsageLog } from "./usage-log";
 
@@ -221,6 +221,7 @@ const onOutboundClick = (event: MouseEvent) => {
 };
 
 export const setupAnalytics = () => {
+  if (noRecord()) return; // 운영자 브라우저 — 화면 녹화·Vercel 통계·우리 DB 기록을 시작하지 않는다
   setupUsageDb();
   try {
     // 탭을 닫을 때 열려 있던 프리셋 미리보기의 preset_leave — usage-log의 «떠날 때 보내기»보다 먼저 줄을 넣으려고 앞에서 단다
